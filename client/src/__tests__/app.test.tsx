@@ -19,6 +19,8 @@ vi.mock('../api/client', async (importOriginal) => {
     api: {
       ...actual.api,
       getAuthProviders: vi.fn(),
+      register: vi.fn(),
+      login: vi.fn(),
       getMe: vi.fn(),
       searchMedicines: vi.fn(),
       listNotifications: vi.fn(),
@@ -38,7 +40,6 @@ describe('Frontend key flows and helpers', () => {
     vi.mocked(api.getAuthProviders).mockResolvedValue({
       googleOAuthEnabled: false,
       appleOAuthEnabled: false,
-      demoModeAvailable: true,
     });
     vi.mocked(api.getMe).mockRejectedValue(new Error('Unauthorized'));
     vi.mocked(api.listNotifications).mockResolvedValue({ items: [], unreadCount: 0 });
@@ -69,6 +70,41 @@ describe('Frontend key flows and helpers', () => {
       await screen.findByText(/Сессия входа через Google устарела/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/RYD-4321/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Войти через Apple/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Регистрация' }));
+    fireEvent.change(screen.getByPlaceholderText(/maksim/i), {
+      target: { value: 'family_user' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Минимум 6 символов/i), {
+      target: { value: 'password123' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Введите пароль ещё раз/i), {
+      target: { value: 'password123' },
+    });
+
+    vi.mocked(api.register).mockResolvedValue({
+      user: {
+        id: 'u-reg',
+        email: 'family_user',
+        authProvider: 'local',
+        providerSubject: 'family_user',
+        fullName: null,
+        birthDate: null,
+        onboardingCompleted: false,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      family: null,
+      role: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+    await waitFor(() => {
+      expect(api.register).toHaveBeenCalledWith({
+        login: 'family_user',
+        password: 'password123',
+      });
+    });
   });
 
   it('OnboardingPage pre-fills invite code saved from /invite/:code link', async () => {

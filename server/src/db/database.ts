@@ -81,8 +81,9 @@ export async function createDatabase(
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL,
-      auth_provider TEXT NOT NULL CHECK (auth_provider IN ('google', 'apple')),
+      auth_provider TEXT NOT NULL CHECK (auth_provider IN ('google', 'apple', 'local')),
       provider_subject TEXT NOT NULL,
+      password_hash TEXT,
       full_name TEXT,
       birth_date TEXT,
       onboarding_completed INTEGER NOT NULL DEFAULT 0,
@@ -158,6 +159,57 @@ export async function createDatabase(
   const baseRunner = wrapRunner(client);
 
   // Безопасная миграция для уже существующей БД
+  const userCols = await baseRunner.queryAll<{ name: string }>('PRAGMA table_info(users)');
+  if (!userCols.some((c) => c.name === 'password_hash')) {
+    await baseRunner.execute('ALTER TABLE users ADD COLUMN password_hash TEXT;');
+  }
+
+  const userSchemaRow = await baseRunner.queryOne<{ sql: string | null }>(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+  );
+  if (userSchemaRow?.sql && !userSchemaRow.sql.includes("'local'")) {
+    await client.executeMultiple(`
+      PRAGMA foreign_keys = OFF;
+      CREATE TABLE users_migrated (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        auth_provider TEXT NOT NULL CHECK (auth_provider IN ('google', 'apple', 'local')),
+        provider_subject TEXT NOT NULL,
+        password_hash TEXT,
+        full_name TEXT,
+        birth_date TEXT,
+        onboarding_completed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (auth_provider, provider_subject)
+      );
+      INSERT INTO users_migrated (
+        id,
+        email,
+        auth_provider,
+        provider_subject,
+        password_hash,
+        full_name,
+        birth_date,
+        onboarding_completed,
+        created_at
+      )
+      SELECT
+        id,
+        email,
+        auth_provider,
+        provider_subject,
+        password_hash,
+        full_name,
+        birth_date,
+        onboarding_completed,
+        created_at
+      FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_migrated RENAME TO users;
+      PRAGMA foreign_keys = ON;
+    `);
+  }
+
   const familyCols = await baseRunner.queryAll<{ name: string }>('PRAGMA table_info(families)');
   if (!familyCols.some((c) => c.name === 'expiring_soon_days')) {
     await baseRunner.execute(

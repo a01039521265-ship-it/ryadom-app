@@ -1,5 +1,4 @@
 import type {
-  AuthProvider,
   ExpiryStatus,
   Family,
   FamilyMember,
@@ -43,15 +42,16 @@ export const api = {
     request<{
       googleOAuthEnabled: boolean;
       appleOAuthEnabled: boolean;
-      demoModeAvailable: boolean;
     }>('/auth/providers'),
 
-  loginDemoOAuth: (payload: {
-    provider: AuthProvider;
-    email: string;
-    fullName?: string;
-  }) =>
-    request<SessionResponse>('/auth/oauth-demo', {
+  register: (payload: { login: string; password: string }) =>
+    request<SessionResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { login: string; password: string }) =>
+    request<SessionResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

@@ -150,3 +150,23 @@ export function GoogleLogo() {
     </svg>
   );
 }
+
+export function EyeIcon(props: IconProps) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M2.06 12.35a1 1 0 0 1 0-.7C3.73 7.61 7.52 5 12 5s8.27 2.61 9.94 6.65a1 1 0 0 1 0 .7C20.27 16.39 16.48 19 12 19s-8.27-2.61-9.94-6.65Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function EyeOffIcon(props: IconProps) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c4.48 0 8.27 2.61 9.94 6.65a1 1 0 0 1 0 .7 10.67 10.67 0 0 1-3.34 4.41" />
+      <path d="M6.61 6.61A10.56 10.56 0 0 0 2.06 11.65a1 1 0 0 0 0 .7C3.73 16.39 7.52 19 12 19a10.4 10.4 0 0 0 5.39-1.61" />
+      <line x1="2" x2="22" y1="2" y2="22" />
+    </svg>
+  );
+}

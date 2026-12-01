@@ -1,29 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import { AppleLogo, BrandMark, GoogleLogo } from '../components/Icons';
-import { Modal } from '../components/Modal';
+import { AppleLogo, BrandMark, EyeIcon, EyeOffIcon, GoogleLogo } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
-import type { AuthProvider } from '../types/domain';
 import { getPendingInviteCode } from '../utils/invite';
-
-const DEMO_PRESETS: Array<{ label: string; email: string; hint: string }> = [
-  {
-    label: 'Елена Иванова (демо-семья)',
-    email: 'elena.demo@ryadom.local',
-    hint: 'Уже есть семья и примеры аптечек (код RYD-2026)',
-  },
-  {
-    label: 'Анна (новый аккаунт)',
-    email: 'anna.new@ryadom.local',
-    hint: 'Пройдёт анкету ФИО и создаст или присоединится к семье',
-  },
-  {
-    label: 'Максим (новый аккаунт)',
-    email: 'maxim.new@ryadom.local',
-    hint: 'Удобно для проверки входа второго члена семьи',
-  },
-];
 
 const OAUTH_ERRORS: Record<string, string> = {
   oauth_cancelled: 'Вы отменили вход через Google.',
@@ -32,15 +12,20 @@ const OAUTH_ERRORS: Record<string, string> = {
   oauth_profile: 'Не удалось получить email из профиля Google.',
 };
 
+type AuthMode = 'login' | 'register';
+
 export function LoginPage() {
   const { setSession, refreshNotificationCount } = useAuth();
   const [searchParams] = useSearchParams();
   const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
-  const [demoModeAvailable, setDemoModeAvailable] = useState(true);
-  const [modalProvider, setModalProvider] = useState<AuthProvider | null>(null);
-  const [email, setEmail] = useState('anna.new@ryadom.local');
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [infoNotice, setInfoNotice] = useState('');
 
   const oauthErrorCode = searchParams.get('error');
   const oauthErrorMessage = oauthErrorCode
@@ -53,43 +38,85 @@ export function LoginPage() {
       .getAuthProviders()
       .then((res) => {
         setGoogleOAuthEnabled(res.googleOAuthEnabled);
-        setDemoModeAvailable(res.demoModeAvailable);
       })
       .catch(() => {});
   }, []);
 
-  const handleProviderClick = (provider: AuthProvider) => {
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
     setError('');
-    if (provider === 'google' && googleOAuthEnabled) {
-      window.location.href = '/api/auth/google';
-      return;
-    }
-    if (!demoModeAvailable) {
-      setError('Этот способ входа сейчас не настроен на сервере.');
-      return;
-    }
-    setModalProvider(provider);
+    setInfoNotice('');
   };
 
-  const handleDemoSubmit = async (targetEmail: string) => {
-    if (!modalProvider) return;
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
     setError('');
+    setInfoNotice('');
+
+    const trimmedLogin = login.trim();
+    if (trimmedLogin.length < 3) {
+      setError('Логин должен содержать минимум 3 символа.');
+      return;
+    }
+    if (/\s/.test(trimmedLogin)) {
+      setError('Логин не должен содержать пробелы.');
+      return;
+    }
+
+    if (mode === 'register') {
+      if (password.length < 6) {
+        setError('Пароль должен содержать минимум 6 символов.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Пароли не совпадают.');
+        return;
+      }
+    } else if (!password) {
+      setError('Введите пароль.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const session = await api.loginDemoOAuth({
-        provider: modalProvider,
-        email: targetEmail,
-      });
+      const session =
+        mode === 'register'
+          ? await api.register({ login: trimmedLogin, password })
+          : await api.login({ login: trimmedLogin, password });
       setSession(session);
       if (session.user.onboardingCompleted && session.family) {
         await refreshNotificationCount();
       }
-      setModalProvider(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось выполнить вход');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : mode === 'register'
+            ? 'Не удалось зарегистрироваться'
+            : 'Не удалось выполнить вход'
+      );
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleGoogleClick = () => {
+    setError('');
+    setInfoNotice('');
+    if (googleOAuthEnabled) {
+      window.location.href = '/api/auth/google';
+      return;
+    }
+    setInfoNotice(
+      'Вход через Google не настроен на сервере — войдите или зарегистрируйтесь по логину и паролю.'
+    );
+  };
+
+  const handleAppleClick = () => {
+    setError('');
+    setInfoNotice(
+      'Вход через Apple ID пока не подключён — используйте форму логина и пароля выше или Google.'
+    );
   };
 
   return (
@@ -108,110 +135,174 @@ export function LoginPage() {
         <div className="stack-md">
           {pendingInvite && (
             <div className="alert-warm" style={{ fontSize: 14 }}>
-              Вы переходите по приглашению в семью (код <strong>{pendingInvite}</strong>). Войдите,
-              чтобы заполнить анкету и присоединиться.
+              Вы переходите по приглашению в семью (код <strong>{pendingInvite}</strong>). Войдите
+              или зарегистрируйтесь, чтобы заполнить анкету и присоединиться.
             </div>
           )}
 
           <div className="card stack-md" style={{ padding: 24 }}>
-            <div className="stack-xs">
-              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>Вход в приложение</h2>
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
-                Выберите способ авторизации, чтобы открыть семейную аптечку
-              </p>
+            <div className="segmented" role="tablist" aria-label="Вход или регистрация">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                className={`segmented-btn ${mode === 'login' ? 'active' : ''}`}
+                onClick={() => switchMode('login')}
+              >
+                Вход
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'register'}
+                className={`segmented-btn ${mode === 'register' ? 'active' : ''}`}
+                onClick={() => switchMode('register')}
+              >
+                Регистрация
+              </button>
             </div>
 
             {oauthErrorMessage && <div className="alert-error">{oauthErrorMessage}</div>}
-            {!modalProvider && error && <div className="alert-error">{error}</div>}
+            {error && <div className="alert-error">{error}</div>}
+            {infoNotice && (
+              <div className="alert-warm" style={{ fontSize: 13 }}>
+                {infoNotice}
+              </div>
+            )}
+
+            <form className="stack-sm" onSubmit={(e) => void handleSubmit(e)}>
+              <label className="field">
+                <span className="field-label">Логин или email</span>
+                <input
+                  type="text"
+                  className="input"
+                  value={login}
+                  onChange={(e) => setLogin(e.target.value)}
+                  placeholder="Например: maksim или name@mail.ru"
+                  autoComplete="username"
+                  required
+                />
+              </label>
+
+              <label className="field">
+                <span className="field-label">Пароль</span>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="input"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'register' ? 'Минимум 6 символов' : 'Введите пароль'}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    style={{ paddingRight: 44 }}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: 6,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                    }}
+                  >
+                    {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                  </button>
+                </div>
+              </label>
+
+              {mode === 'register' && (
+                <label className="field">
+                  <span className="field-label">Повторите пароль</span>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="input"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Введите пароль ещё раз"
+                    autoComplete="new-password"
+                    required
+                  />
+                </label>
+              )}
+
+              <button
+                type="submit"
+                className="btn btn-primary btn-full"
+                disabled={submitting}
+                style={{ marginTop: 4 }}
+              >
+                {submitting
+                  ? mode === 'register'
+                    ? 'Создаём аккаунт...'
+                    : 'Выполняем вход...'
+                  : mode === 'register'
+                    ? 'Зарегистрироваться'
+                    : 'Войти'}
+              </button>
+            </form>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                color: 'var(--text-subtle)',
+                fontSize: 12,
+              }}
+            >
+              <span style={{ flex: 1, height: 1, background: 'var(--border-hairline)' }} />
+              <span>или</span>
+              <span style={{ flex: 1, height: 1, background: 'var(--border-hairline)' }} />
+            </div>
 
             <div className="stack-sm">
               <button
                 type="button"
                 className="btn btn-secondary btn-full"
-                onClick={() => handleProviderClick('apple')}
-                style={{ background: '#1A2824', color: '#FFFFFF', borderColor: '#1A2824' }}
+                onClick={handleAppleClick}
+                style={{
+                  background: '#1A2824',
+                  color: '#FFFFFF',
+                  borderColor: '#1A2824',
+                  justifyContent: 'space-between',
+                  paddingInline: 16,
+                }}
               >
-                <AppleLogo />
-                <span>Войти через Apple</span>
+                <span style={{ width: 42 }} aria-hidden="true" />
+                <span className="row" style={{ gap: 8 }}>
+                  <AppleLogo />
+                  <span>Войти через Apple</span>
+                </span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: 'rgba(255, 255, 255, 0.16)',
+                    color: 'rgba(255, 255, 255, 0.88)',
+                  }}
+                >
+                  Скоро
+                </span>
               </button>
 
               <button
                 type="button"
                 className="btn btn-secondary btn-full"
-                onClick={() => handleProviderClick('google')}
+                onClick={handleGoogleClick}
               >
                 <GoogleLogo />
                 <span>Войти через Google</span>
               </button>
             </div>
-
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-subtle)', textAlign: 'center' }}>
-              {googleOAuthEnabled
-                ? 'Вход через Google работает по OAuth 2.0. Для Apple доступен демо-режим.'
-                : 'Локальный режим проверки: вход через Apple и Google эмулируется на сервере.'}
-            </p>
           </div>
         </div>
       </div>
-
-      {modalProvider && (
-        <Modal
-          title={
-            modalProvider === 'apple'
-              ? 'Вход через Apple (демо-режим)'
-              : 'Вход через Google (демо-режим)'
-          }
-          onClose={() => setModalProvider(null)}
-        >
-          <div className="stack-md">
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
-              Выберите готовый профиль или введите любой email — на сервере создастся реальная сессия.
-            </p>
-
-            {error && <div className="alert-error">{error}</div>}
-
-            <div className="stack-xs">
-              {DEMO_PRESETS.map((preset) => (
-                <button
-                  key={preset.email}
-                  type="button"
-                  className="card card-interactive stack-xs"
-                  style={{ textAlign: 'left', padding: 12 }}
-                  disabled={submitting}
-                  onClick={() => handleDemoSubmit(preset.email)}
-                >
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>{preset.label}</span>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{preset.hint}</span>
-                </button>
-              ))}
-            </div>
-
-            <form
-              className="stack-sm"
-              style={{ paddingTop: 12, borderTop: '1px solid var(--border-hairline)' }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleDemoSubmit(email);
-              }}
-            >
-              <label className="field">
-                <span className="field-label">Или свой email</span>
-                <input
-                  type="email"
-                  className="input"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  required
-                />
-              </label>
-              <button type="submit" className="btn btn-primary btn-full" disabled={submitting}>
-                {submitting ? 'Выполняем вход...' : 'Продолжить'}
-              </button>
-            </form>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }

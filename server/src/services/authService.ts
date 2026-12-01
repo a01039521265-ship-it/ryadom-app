@@ -9,10 +9,32 @@ interface UserRow {
   email: string;
   auth_provider: AuthProvider;
   provider_subject: string;
+  password_hash?: string | null;
   full_name: string | null;
   birth_date: string | null;
   onboarding_completed: number;
   created_at: string;
+}
+
+const PASSWORD_KEY_LENGTH = 64;
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, PASSWORD_KEY_LENGTH).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
+  if (!storedHash) return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  const actualBuf = crypto.scryptSync(password, salt, PASSWORD_KEY_LENGTH);
+  if (expectedBuf.length !== actualBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, actualBuf);
 }
 
 function mapUserRow(row: UserRow): User {
@@ -31,6 +53,62 @@ function mapUserRow(row: UserRow): User {
 export async function findUserById(db: DbRunner, userId: string): Promise<User | null> {
   const row = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = ?', [userId]);
   return row ? mapUserRow(row) : null;
+}
+
+export async function registerLocalUser(
+  db: DbClient,
+  params: { login: string; password: string }
+): Promise<User> {
+  const normalizedLogin = params.login.trim().toLowerCase();
+  const existing = await db.queryOne<{ id: string }>(
+    "SELECT id FROM users WHERE auth_provider = 'local' AND provider_subject = ?",
+    [normalizedLogin]
+  );
+
+  if (existing) {
+    throw new AppError(409, 'Пользователь с таким логином уже зарегистрирован');
+  }
+
+  const userId = crypto.randomUUID();
+  const passwordHash = hashPassword(params.password);
+
+  await db.execute(
+    `
+      INSERT INTO users (
+        id,
+        email,
+        auth_provider,
+        provider_subject,
+        password_hash,
+        onboarding_completed
+      )
+      VALUES (?, ?, 'local', ?, ?, 0)
+    `,
+    [userId, normalizedLogin, normalizedLogin, passwordHash]
+  );
+
+  const created = await findUserById(db, userId);
+  if (!created) {
+    throw new AppError(500, 'Не удалось создать пользователя');
+  }
+  return created;
+}
+
+export async function authenticateLocalUser(
+  db: DbClient,
+  params: { login: string; password: string }
+): Promise<User> {
+  const normalizedLogin = params.login.trim().toLowerCase();
+  const row = await db.queryOne<UserRow>(
+    "SELECT * FROM users WHERE auth_provider = 'local' AND provider_subject = ?",
+    [normalizedLogin]
+  );
+
+  if (!row || !verifyPassword(params.password, row.password_hash)) {
+    throw new AppError(401, 'Неверный логин или пароль');
+  }
+
+  return mapUserRow(row);
 }
 
 export async function findOrCreateOAuthUser(

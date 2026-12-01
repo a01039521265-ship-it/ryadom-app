@@ -21,7 +21,6 @@ async function main(): Promise<void> {
     clientOrigin: config.clientOrigin,
     isProduction: config.isProduction,
     cookieSecure: config.cookieSecure,
-    enableDemoAuth: config.enableDemoAuth,
     expiringSoonDays: config.expiringSoonDays,
     clientDistPath: config.isProduction ? config.clientDistPath : undefined,
     authRateLimitMax: config.authRateLimitMax,

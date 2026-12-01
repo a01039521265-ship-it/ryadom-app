@@ -294,7 +294,12 @@ export function FamilyPage() {
                         {member.userId === user?.id ? ' (вы)' : ''}
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {member.email} · {member.authProvider === 'apple' ? 'Apple' : 'Google'}
+                        {member.email} ·{' '}
+                        {member.authProvider === 'apple'
+                          ? 'Apple'
+                          : member.authProvider === 'google'
+                            ? 'Google'
+                            : 'Логин'}
                       </div>
                     </div>
                   </div>

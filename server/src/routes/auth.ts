@@ -6,12 +6,15 @@ import type { DbClient } from '../db/database.js';
 import { AUTH_COOKIE_NAME, createAuthMiddleware } from '../middleware/auth.js';
 import { createRateLimitMiddleware } from '../middleware/rateLimit.js';
 import {
+  authenticateLocalUser,
   findOrCreateOAuthUser,
+  registerLocalUser,
   signAuthToken,
   updateUserProfile,
 } from '../services/authService.js';
 import { familyEventBus } from '../services/eventBus.js';
 import { completeOnboarding, getUserFamilyMembership } from '../services/familyService.js';
+import type { User } from '../types/domain.js';
 import { AppError } from '../utils/errors.js';
 
 export interface AuthRouterConfig {
@@ -19,17 +22,30 @@ export interface AuthRouterConfig {
   clientOrigin: string;
   isProduction: boolean;
   cookieSecure?: CookieSecureMode;
-  enableDemoAuth: boolean;
   authRateLimitMax?: number;
   googleClientId: string;
   googleClientSecret: string;
   googleCallbackUrl: string;
 }
 
-const demoOAuthSchema = z.object({
-  provider: z.enum(['google', 'apple']),
-  email: z.string().trim().email('Укажите корректный email'),
-  fullName: z.string().trim().max(120).optional(),
+const loginFieldSchema = z
+  .string()
+  .trim()
+  .min(3, 'Логин должен содержать минимум 3 символа')
+  .max(80, 'Логин слишком длинный')
+  .refine((value) => !/\s/.test(value), 'Логин не должен содержать пробелы');
+
+const localLoginSchema = z.object({
+  login: loginFieldSchema,
+  password: z.string().min(1, 'Введите пароль').max(128, 'Пароль слишком длинный'),
+});
+
+const localRegisterSchema = z.object({
+  login: loginFieldSchema,
+  password: z
+    .string()
+    .min(6, 'Пароль должен содержать минимум 6 символов')
+    .max(128, 'Пароль слишком длинный'),
 });
 
 const profileSchema = z.object({
@@ -80,6 +96,25 @@ function setSessionCookie(
   });
 }
 
+async function sendAuthSession(
+  db: DbClient,
+  req: Request,
+  res: Response,
+  cfg: AuthRouterConfig,
+  user: User,
+  statusCode = 200
+): Promise<void> {
+  const token = signAuthToken(user.id, cfg.jwtSecret);
+  setSessionCookie(req, res, token, cfg.cookieSecure);
+
+  const membership = await getUserFamilyMembership(db, user.id);
+  res.status(statusCode).json({
+    user,
+    family: membership?.family ?? null,
+    role: membership?.role ?? null,
+  });
+}
+
 export function createAuthRouter(db: DbClient, cfg: AuthRouterConfig): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(db, cfg.jwtSecret);
@@ -92,32 +127,24 @@ export function createAuthRouter(db: DbClient, cfg: AuthRouterConfig): Router {
     res.json({
       googleOAuthEnabled: Boolean(cfg.googleClientId && cfg.googleClientSecret),
       appleOAuthEnabled: false,
-      demoModeAvailable: cfg.enableDemoAuth,
     });
   });
 
-  router.post('/auth/oauth-demo', authRateLimit, async (req, res, next) => {
+  router.post('/auth/register', authRateLimit, async (req, res, next) => {
     try {
-      if (!cfg.enableDemoAuth) {
-        throw new AppError(403, 'Демо-авторизация отключена в production-режиме');
-      }
-      const data = demoOAuthSchema.parse(req.body);
-      const user = await findOrCreateOAuthUser(db, {
-        provider: data.provider,
-        providerSubject: data.email.toLowerCase(),
-        email: data.email,
-        suggestedFullName: data.fullName,
-      });
+      const data = localRegisterSchema.parse(req.body);
+      const user = await registerLocalUser(db, data);
+      await sendAuthSession(db, req, res, cfg, user, 201);
+    } catch (err) {
+      next(err);
+    }
+  });
 
-      const token = signAuthToken(user.id, cfg.jwtSecret);
-      setSessionCookie(req, res, token, cfg.cookieSecure);
-
-      const membership = await getUserFamilyMembership(db, user.id);
-      res.json({
-        user,
-        family: membership?.family ?? null,
-        role: membership?.role ?? null,
-      });
+  router.post('/auth/login', authRateLimit, async (req, res, next) => {
+    try {
+      const data = localLoginSchema.parse(req.body);
+      const user = await authenticateLocalUser(db, data);
+      await sendAuthSession(db, req, res, cfg, user, 200);
     } catch (err) {
       next(err);
     }

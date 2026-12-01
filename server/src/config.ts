@@ -35,9 +35,6 @@ export const config = {
       : 'http://localhost:4000/api/auth/google/callback'),
   isProduction: process.env.NODE_ENV === 'production',
   cookieSecure: parseCookieSecureMode(process.env.COOKIE_SECURE),
-  enableDemoAuth: process.env.ENABLE_DEMO_AUTH
-    ? process.env.ENABLE_DEMO_AUTH === 'true'
-    : process.env.NODE_ENV !== 'production',
   seedDemoData: process.env.SEED_DEMO_DATA
     ? process.env.SEED_DEMO_DATA === 'true'
     : process.env.NODE_ENV !== 'production',

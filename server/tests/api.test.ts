@@ -15,7 +15,6 @@ function offsetDate(days: number): string {
 }
 
 async function createTestServer(overrides?: {
-  enableDemoAuth?: boolean;
   clientDistPath?: string;
   authRateLimitMax?: number;
 }) {
@@ -24,7 +23,6 @@ async function createTestServer(overrides?: {
     jwtSecret: 'test-secret-strong-enough',
     clientOrigin: 'http://localhost:5173',
     isProduction: false,
-    enableDemoAuth: overrides?.enableDemoAuth ?? true,
     clientDistPath: overrides?.clientDistPath,
     authRateLimitMax: overrides?.authRateLimitMax ?? 100,
     expiringSoonDays: 30,
@@ -89,12 +87,12 @@ test('full family sharing, medicine expiry notifications, and family isolation',
     const userB = new CookieClient(srv.baseUrl);
     const userC = new CookieClient(srv.baseUrl);
 
-    // 1. Пользователь А входит через Google (демо) и заполняет анкету с созданием семьи
-    const loginA = await userA.request('/auth/oauth-demo', {
+    // 1. Пользователь А регистрируется по логину и паролю и заполняет анкету с созданием семьи
+    const loginA = await userA.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'google', email: 'anna@example.com' }),
+      body: JSON.stringify({ login: 'anna_smirnova', password: 'secret-password-1' }),
     });
-    assert.equal(loginA.status, 200);
+    assert.equal(loginA.status, 201);
 
     const onboardA = await userA.request<{
       user: { onboardingCompleted: boolean; fullName: string };
@@ -147,11 +145,12 @@ test('full family sharing, medicine expiry notifications, and family isolation',
     assert.equal(medOkRes.status, 201);
     assert.equal(medOkRes.data.medicine.status, 'ok');
 
-    // 3. Пользователь Б входит через Apple и присоединяется к семье по inviteCode
-    await userB.request('/auth/oauth-demo', {
+    // 3. Пользователь Б регистрируется и присоединяется к семье по inviteCode
+    const regB = await userB.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'apple', email: 'ivan@example.com' }),
+      body: JSON.stringify({ login: 'ivan@example.com', password: 'secret-password-2' }),
     });
+    assert.equal(regB.status, 201);
     const onboardB = await userB.request<{ family: { id: string }; role: string }>(
       '/onboarding',
       {
@@ -196,9 +195,9 @@ test('full family sharing, medicine expiry notifications, and family isolation',
     assert.equal(readRes.data.unreadCount, 0);
 
     // 5. Пользователь В из другой семьи не может видеть аптечку семьи Смирновых
-    await userC.request('/auth/oauth-demo', {
+    await userC.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'google', email: 'stranger@example.com' }),
+      body: JSON.stringify({ login: 'stranger@example.com', password: 'secret-password-3' }),
     });
     await userC.request('/onboarding', {
       method: 'POST',
@@ -220,9 +219,9 @@ test('medicine transfer across kits, notification reset, kit cascade delete, and
   const srv = await createTestServer();
   try {
     const user = new CookieClient(srv.baseUrl);
-    await user.request('/auth/oauth-demo', {
+    await user.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'google', email: 'owner@example.com' }),
+      body: JSON.stringify({ login: 'owner@example.com', password: 'secret-password-4' }),
     });
 
     // Некорректная дата рождения и несуществующий код приглашения
@@ -310,15 +309,15 @@ test('medicine transfer across kits, notification reset, kit cascade delete, and
   }
 });
 
-test('profile edit, family settings, member removal, leave family, SSE updates, and demo-auth guard', async () => {
+test('profile edit, family settings, member removal, leave family, and SSE updates', async () => {
   const srv = await createTestServer();
   try {
     const owner = new CookieClient(srv.baseUrl);
     const member = new CookieClient(srv.baseUrl);
 
-    await owner.request('/auth/oauth-demo', {
+    await owner.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'google', email: 'fam-owner@example.com' }),
+      body: JSON.stringify({ login: 'fam-owner', password: 'secret-password-5' }),
     });
     const onboardOwner = await owner.request<{
       family: { id: string; inviteCode: string };
@@ -349,9 +348,9 @@ test('profile edit, family settings, member removal, leave family, SSE updates, 
     assert.equal(famPatch.data.family.expiringSoonDays, 10);
 
     // Второй участник присоединяется и подписывается на SSE
-    await member.request('/auth/oauth-demo', {
+    await member.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'apple', email: 'fam-member@example.com' }),
+      body: JSON.stringify({ login: 'fam-member', password: 'secret-password-6' }),
     });
     const onboardMember = await member.request<{ user: { id: string } }>('/onboarding', {
       method: 'POST',
@@ -411,17 +410,101 @@ test('profile edit, family settings, member removal, leave family, SSE updates, 
   }
 });
 
-test('demo oauth endpoint is blocked when enableDemoAuth is false', async () => {
-  const srv = await createTestServer({ enableDemoAuth: false });
+test('password registration, login verification, duplicate rejection, and legacy schema migration', async () => {
+  const srv = await createTestServer();
   try {
     const client = new CookieClient(srv.baseUrl);
-    const res = await client.request('/auth/oauth-demo', {
+
+    const regRes = await client.request<{ user: { authProvider: string; email: string } }>(
+      '/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify({ login: 'Maksim_01', password: 'StrongPassword1' }),
+      }
+    );
+    assert.equal(regRes.status, 201);
+    assert.equal(regRes.data.user.authProvider, 'local');
+    assert.equal(regRes.data.user.email, 'maksim_01');
+
+    // Повторная регистрация того же логина в другом регистре отклоняется с 409
+    const dupRes = await client.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'google', email: 'blocked@example.com' }),
+      body: JSON.stringify({ login: 'maksim_01', password: 'AnotherPassword1' }),
     });
-    assert.equal(res.status, 403);
+    assert.equal(dupRes.status, 409);
+
+    // Неверный пароль отклоняется с 401
+    const badLogin = await client.request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ login: 'maksim_01', password: 'wrong-password' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Успешный вход без учёта регистра логина
+    const okLogin = await client.request<{ user: { email: string } }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ login: 'MAKSIM_01', password: 'StrongPassword1' }),
+    });
+    assert.equal(okLogin.status, 200);
+    assert.equal(okLogin.data.user.email, 'maksim_01');
   } finally {
     await srv.close();
+  }
+
+  // Проверка миграции старой схемы БД (google/apple CHECK) с уже существующими данными
+  const { createClient } = await import('@libsql/client');
+  const { pathToFileURL } = await import('node:url');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ryadom-mig-'));
+  const legacyDbFile = path.join(tmpDir, 'legacy.sqlite');
+  try {
+    const raw = createClient({ url: pathToFileURL(legacyDbFile).href });
+    await raw.executeMultiple(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        auth_provider TEXT NOT NULL CHECK (auth_provider IN ('google', 'apple')),
+        provider_subject TEXT NOT NULL,
+        full_name TEXT,
+        birth_date TEXT,
+        onboarding_completed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (auth_provider, provider_subject)
+      );
+      CREATE TABLE families (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        invite_code TEXT NOT NULL UNIQUE,
+        expiring_soon_days INTEGER NOT NULL DEFAULT 30,
+        created_by TEXT NOT NULL REFERENCES users(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO users (id, email, auth_provider, provider_subject, full_name, onboarding_completed)
+      VALUES ('u-old', 'old@example.com', 'google', 'sub-old', 'Старый Пользователь', 1);
+      INSERT INTO families (id, name, invite_code, created_by)
+      VALUES ('f-old', 'Старая семья', 'RYD-OLD1', 'u-old');
+    `);
+    raw.close();
+
+    const migratedDb = await createDatabase(legacyDbFile);
+    try {
+      await migratedDb.execute(
+        "INSERT INTO users (id, email, auth_provider, provider_subject, password_hash) VALUES ('u-new', 'new_user', 'local', 'new_user', 'scrypt:aa:bb')"
+      );
+      const oldFamily = await migratedDb.queryOne<{ name: string }>(
+        "SELECT name FROM families WHERE id = 'f-old'"
+      );
+      assert.equal(oldFamily?.name, 'Старая семья');
+    } finally {
+      migratedDb.close();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch {
+      // На Windows нативный SQLite-драйвер может освобождать файл чуть позже закрытия
+    }
   }
 });
 
@@ -431,9 +514,9 @@ test('categories filter, opened-today PAO expiry, and family shopping list resto
     const userA = new CookieClient(srv.baseUrl);
     const userB = new CookieClient(srv.baseUrl);
 
-    await userA.request('/auth/oauth-demo', {
+    await userA.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'google', email: 'pao-a@example.com' }),
+      body: JSON.stringify({ login: 'pao-a@example.com', password: 'secret-password-7' }),
     });
     const onboardA = await userA.request<{ family: { inviteCode: string } }>('/onboarding', {
       method: 'POST',
@@ -444,9 +527,9 @@ test('categories filter, opened-today PAO expiry, and family shopping list resto
       }),
     });
 
-    await userB.request('/auth/oauth-demo', {
+    await userB.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ provider: 'apple', email: 'pao-b@example.com' }),
+      body: JSON.stringify({ login: 'pao-b@example.com', password: 'secret-password-8' }),
     });
     await userB.request('/onboarding', {
       method: 'POST',
@@ -590,15 +673,15 @@ test('production config validation, SPA static fallback, API 404, and auth rate 
     assert.equal(spaRes.headers.get('x-content-type-options'), 'nosniff');
     assert.match(await spaRes.text(), /Ryadom SPA/);
 
-    // Rate limiter блокирует 3-й запрос на /api/auth/oauth-demo
+    // Rate limiter блокирует 3-й запрос на /api/auth/login
     const reqInit: RequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'google', email: 'rl@example.com' }),
+      body: JSON.stringify({ login: 'rl_user', password: 'some-password' }),
     };
-    assert.equal((await fetch(`${srv.baseUrl}/auth/oauth-demo`, reqInit)).status, 200);
-    assert.equal((await fetch(`${srv.baseUrl}/auth/oauth-demo`, reqInit)).status, 200);
-    assert.equal((await fetch(`${srv.baseUrl}/auth/oauth-demo`, reqInit)).status, 429);
+    assert.equal((await fetch(`${srv.baseUrl}/auth/login`, reqInit)).status, 401);
+    assert.equal((await fetch(`${srv.baseUrl}/auth/login`, reqInit)).status, 401);
+    assert.equal((await fetch(`${srv.baseUrl}/auth/login`, reqInit)).status, 429);
   } finally {
     await srv.close();
     fs.rmSync(tmpDist, { recursive: true, force: true });

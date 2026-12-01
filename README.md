@@ -114,7 +114,7 @@ npm start
 docker compose up --build
 ```
 
-Приложение откроется на http://localhost:4000 (в `docker-compose.yml` по умолчанию включён `ENABLE_DEMO_AUTH=true` и чистая БД `SEED_DEMO_DATA=false`).
+Приложение откроется на http://localhost:4000 (в `docker-compose.yml` по умолчанию используется чистая БД `SEED_DEMO_DATA=false`).
 
 ### Деплой на Render / Railway / VPS
 
@@ -124,6 +124,5 @@ docker compose up --build
    - `NODE_ENV=production`
    - `JWT_SECRET` — длинная случайная строка (минимум 16 символов)
    - `CLIENT_ORIGIN` — публичный URL приложения (например, `https://ryadom.onrender.com`)
-   - `ENABLE_DEMO_AUTH=true` (если хотите оставить демо-вход для кнопки Apple и проверки ревьюером) или `false`
    - `SEED_DEMO_DATA=false` (чистая БД при первом запуске)
    - Для реального Google OAuth 2.0: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL=https://your-domain/api/auth/google/callback`.
