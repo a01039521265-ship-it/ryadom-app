@@ -2,30 +2,19 @@ import type { SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement>;
 
-export function BrandMark({ size = 36 }: { size?: number }) {
+export function BrandMark({ size = 48 }: { size?: number }) {
   return (
-    <svg
+    <img
+      src="/logo.png"
+      alt="Логотип Рядом"
       width={size}
       height={size}
-      viewBox="0 0 40 40"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect width="40" height="40" rx="12" fill="#E9F0EC" />
-      <path
-        d="M9.5 18.5 20 10l10.5 8.5v10a2.5 2.5 0 0 1-2.5 2.5H12a2.5 2.5 0 0 1-2.5-2.5v-10Z"
-        fill="#FFFFFF"
-        stroke="#3B6353"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M20 16.5v8M16 20.5h8"
-        stroke="#C46841"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-    </svg>
+      style={{
+        display: 'block',
+        objectFit: 'contain',
+        borderRadius: Math.round(size * 0.24),
+      }}
+    />
   );
 }
 

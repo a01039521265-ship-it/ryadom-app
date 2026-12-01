@@ -41,19 +41,19 @@ export function OnboardingPage() {
   return (
     <div className="app-shell--auth">
       <div className="auth-grid">
-        <div className="auth-hero">
-          <BrandMark size={48} />
-          <h1 className="page-title" style={{ fontSize: 28 }}>
-            Давайте познакомимся
-          </h1>
-          <p style={{ margin: 0, fontSize: 15, color: 'var(--text-muted)', maxWidth: 380 }}>
-            Укажите имя и дату рождения, чтобы близкие видели, кто пополняет и обновляет семейные аптечки.
-          </p>
-          <div>
-            <button type="button" className="btn btn-ghost" style={{ paddingLeft: 0 }} onClick={() => void logout()}>
-              Выйти из аккаунта
-            </button>
+        <div className="row-between">
+          <div className="row" style={{ gap: 12 }}>
+            <BrandMark size={44} />
+            <div>
+              <h1 className="page-title" style={{ fontSize: 24 }}>
+                Давайте познакомимся
+              </h1>
+              <p className="page-subtitle">Заполните анкету и выберите семью</p>
+            </div>
           </div>
+          <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
+            Выйти
+          </button>
         </div>
 
         <form className="card stack-md" style={{ padding: 24 }} onSubmit={handleSubmit}>

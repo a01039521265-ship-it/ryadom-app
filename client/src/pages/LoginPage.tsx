@@ -96,36 +96,13 @@ export function LoginPage() {
     <div className="app-shell--auth">
       <div className="auth-grid">
         <div className="auth-hero">
-          <div className="row" style={{ gap: 14 }}>
-            <BrandMark size={48} />
-            <div>
-              <h1 className="page-title" style={{ fontSize: 30 }}>
-                Рядом
-              </h1>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                Семейная аптечка
-              </div>
-            </div>
-          </div>
-
-          <p style={{ margin: 0, fontSize: 17, color: 'var(--text-main)', maxWidth: 400 }}>
-            Спокойный порядок в домашних лекарствах для всей семьи: от поиска нужной таблетки до контроля сроков после вскрытия.
+          <BrandMark size={72} />
+          <h1 className="page-title" style={{ fontSize: 30, marginTop: 4 }}>
+            Рядом
+          </h1>
+          <p className="page-subtitle" style={{ fontSize: 15, maxWidth: 340, margin: 0 }}>
+            Семейная аптечка: лекарства под рукой и сроки годности под контролем
           </p>
-
-          <div className="auth-highlights">
-            <div className="auth-highlight-item">
-              <span className="auth-highlight-dot" />
-              <span>Общий доступ по приглашению с любого устройства</span>
-            </div>
-            <div className="auth-highlight-item">
-              <span className="auth-highlight-dot" />
-              <span>Напоминания о сроках годности и дате вскрытия</span>
-            </div>
-            <div className="auth-highlight-item">
-              <span className="auth-highlight-dot" />
-              <span>Единый список того, что пора докупить в аптеке</span>
-            </div>
-          </div>
         </div>
 
         <div className="stack-md">
