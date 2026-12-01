@@ -155,10 +155,17 @@ export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Route
 
   router.get('/auth/google/callback', async (req, res, next) => {
     try {
+      const oauthError = req.query.error as string | undefined;
       const code = req.query.code as string | undefined;
       const state = req.query.state as string | undefined;
       const expectedState = req.cookies?.ryadom_oauth_state as string | undefined;
       res.clearCookie('ryadom_oauth_state', { path: '/' });
+
+      if (oauthError) {
+        const errorKey = oauthError === 'access_denied' ? 'oauth_cancelled' : 'oauth_token';
+        res.redirect(buildClientUrl(cfg.clientOrigin, `/login?error=${errorKey}`));
+        return;
+      }
 
       if (!code || !state || !expectedState || state !== expectedState) {
         res.redirect(buildClientUrl(cfg.clientOrigin, '/login?error=oauth_state'));

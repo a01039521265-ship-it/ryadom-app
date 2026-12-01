@@ -26,6 +26,7 @@ const DEMO_PRESETS: Array<{ label: string; email: string; hint: string }> = [
 ];
 
 const OAUTH_ERRORS: Record<string, string> = {
+  oauth_cancelled: 'Вы отменили вход через Google.',
   oauth_state: 'Сессия входа через Google устарела. Попробуйте войти ещё раз.',
   oauth_token: 'Не удалось подтвердить авторизацию в Google.',
   oauth_profile: 'Не удалось получить email из профиля Google.',
