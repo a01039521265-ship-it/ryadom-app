@@ -90,6 +90,26 @@ export function SearchPage() {
             </button>
           ))}
         </div>
+
+        <div className="chips-row mint-hero-chips" role="tablist" aria-label="Фильтр по категории">
+          <button
+            type="button"
+            className={`chip ${categoryFilter === '' ? 'active' : ''}`}
+            onClick={() => setCategoryFilter('')}
+          >
+            Все категории
+          </button>
+          {CATEGORY_OPTIONS.map((cat) => (
+            <button
+              key={cat.value}
+              type="button"
+              className={`chip ${categoryFilter === cat.value ? 'active' : ''}`}
+              onClick={() => setCategoryFilter(cat.value)}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div style={{ position: 'relative' }}>
@@ -114,26 +134,6 @@ export function SearchPage() {
         >
           <SearchIcon width={18} height={18} />
         </span>
-      </div>
-
-      <div className="chips-row" role="tablist" aria-label="Фильтр по категории">
-        <button
-          type="button"
-          className={`chip ${categoryFilter === '' ? 'active' : ''}`}
-          onClick={() => setCategoryFilter('')}
-        >
-          Все категории
-        </button>
-        {CATEGORY_OPTIONS.map((cat) => (
-          <button
-            key={cat.value}
-            type="button"
-            className={`chip ${categoryFilter === cat.value ? 'active' : ''}`}
-            onClick={() => setCategoryFilter(cat.value)}
-          >
-            {cat.label}
-          </button>
-        ))}
       </div>
 
       {error && <div className="alert-error">{error}</div>}
