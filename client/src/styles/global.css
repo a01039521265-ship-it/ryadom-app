@@ -79,21 +79,19 @@ h3,
     border-radius: 30px;
     box-shadow: var(--shadow-frame);
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.85);
   }
 
   .app-shell--auth {
     min-height: calc(100dvh - 40px);
     border-radius: 30px;
     box-shadow: var(--shadow-frame);
-    border: 1px solid rgba(255, 255, 255, 0.85);
   }
 }
 
 /* Мятная скруглённая шапка (как на референсе) */
 .mint-hero {
-  margin: 0 -18px 4px;
-  padding: 20px 18px 20px;
+  margin: -1px -19px 4px;
+  padding: 21px 19px 20px;
   background: var(--mint-header);
   border-radius: 0 0 28px 28px;
   color: var(--text-main);
@@ -704,8 +702,9 @@ h3,
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    width: 446px;
-    border-radius: 0 0 29px 29px;
+    width: 448px;
+    max-width: calc(100% - 32px);
+    border-radius: 0 0 30px 30px;
     border-top: 1px solid var(--border-hairline);
     padding: 8px 10px 10px;
   }
