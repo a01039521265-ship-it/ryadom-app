@@ -1,0 +1,27 @@
+services:
+  ryadom:
+    build: .
+    container_name: ryadom-app
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4000}:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DB_PATH: /app/data/ryadom.sqlite
+      CLIENT_DIST_PATH: /app/client/dist
+      JWT_SECRET: ${JWT_SECRET:-ryadom-local-docker-secret-change-me}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:4000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
+      ENABLE_DEMO_AUTH: ${ENABLE_DEMO_AUTH:-true}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      EXPIRING_SOON_DAYS: ${EXPIRING_SOON_DAYS:-30}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-40}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-http://localhost:4000/api/auth/google/callback}
+    volumes:
+      - ryadom_data:/app/data
+
+volumes:
+  ryadom_data:

@@ -1,0 +1,18 @@
+{
+  "name": "Рядом — семейная аптечка",
+  "short_name": "Рядом",
+  "description": "Совместный семейный учёт домашних аптечек и контроль сроков годности лекарств",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#FAF7F2",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

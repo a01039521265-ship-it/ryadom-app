@@ -1,0 +1,277 @@
+import crypto from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
+import type { CookieSecureMode } from '../config.js';
+import { AUTH_COOKIE_NAME, createAuthMiddleware } from '../middleware/auth.js';
+import { createRateLimitMiddleware } from '../middleware/rateLimit.js';
+import {
+  findOrCreateOAuthUser,
+  signAuthToken,
+  updateUserProfile,
+} from '../services/authService.js';
+import { familyEventBus } from '../services/eventBus.js';
+import { completeOnboarding, getUserFamilyMembership } from '../services/familyService.js';
+import { AppError } from '../utils/errors.js';
+
+export interface AuthRouterConfig {
+  jwtSecret: string;
+  clientOrigin: string;
+  isProduction: boolean;
+  cookieSecure?: CookieSecureMode;
+  enableDemoAuth: boolean;
+  authRateLimitMax?: number;
+  googleClientId: string;
+  googleClientSecret: string;
+  googleCallbackUrl: string;
+}
+
+const demoOAuthSchema = z.object({
+  provider: z.enum(['google', 'apple']),
+  email: z.string().trim().email('Укажите корректный email'),
+  fullName: z.string().trim().max(120).optional(),
+});
+
+const profileSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Введите ФИО (минимум 2 символа)')
+    .max(120, 'ФИО слишком длинное'),
+  birthDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Укажите дату рождения в формате ГГГГ-ММ-ДД')
+    .refine((value) => {
+      const parsed = new Date(`${value}T00:00:00Z`);
+      if (Number.isNaN(parsed.getTime())) return false;
+      const now = new Date();
+      return parsed <= now && parsed.getUTCFullYear() >= 1900;
+    }, 'Некорректная дата рождения'),
+});
+
+const onboardingSchema = profileSchema.extend({
+  inviteCode: z.string().trim().max(24).optional(),
+  familyName: z.string().trim().max(80).optional(),
+});
+
+function resolveCookieSecure(req: Request, mode: CookieSecureMode = 'auto'): boolean {
+  if (mode === 'true') return true;
+  if (mode === 'false') return false;
+  return req.secure || req.get('x-forwarded-proto') === 'https';
+}
+
+function buildClientUrl(baseOrigin: string, targetPath: string): string {
+  const cleanBase = baseOrigin === '/' ? '' : baseOrigin.replace(/\/+$/, '');
+  return `${cleanBase}${targetPath}`;
+}
+
+function setSessionCookie(
+  req: Request,
+  res: Response,
+  token: string,
+  cookieSecure: CookieSecureMode = 'auto'
+): void {
+  res.cookie(AUTH_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: resolveCookieSecure(req, cookieSecure),
+    maxAge: 14 * 24 * 60 * 60 * 1000,
+    path: '/',
+  });
+}
+
+export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Router {
+  const router = Router();
+  const requireAuth = createAuthMiddleware(db, cfg.jwtSecret);
+  const authRateLimit = createRateLimitMiddleware({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: cfg.authRateLimitMax ?? 40,
+  });
+
+  router.get('/auth/providers', (_req, res) => {
+    res.json({
+      googleOAuthEnabled: Boolean(cfg.googleClientId && cfg.googleClientSecret),
+      appleOAuthEnabled: false,
+      demoModeAvailable: cfg.enableDemoAuth,
+    });
+  });
+
+  router.post('/auth/oauth-demo', authRateLimit, (req, res, next) => {
+    try {
+      if (!cfg.enableDemoAuth) {
+        throw new AppError(403, 'Демо-авторизация отключена в production-режиме');
+      }
+      const data = demoOAuthSchema.parse(req.body);
+      const user = findOrCreateOAuthUser(db, {
+        provider: data.provider,
+        providerSubject: data.email.toLowerCase(),
+        email: data.email,
+        suggestedFullName: data.fullName,
+      });
+
+      const token = signAuthToken(user.id, cfg.jwtSecret);
+      setSessionCookie(req, res, token, cfg.cookieSecure);
+
+      const membership = getUserFamilyMembership(db, user.id);
+      res.json({
+        user,
+        family: membership?.family ?? null,
+        role: membership?.role ?? null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/auth/google', authRateLimit, (req, res, next) => {
+    try {
+      if (!cfg.googleClientId || !cfg.googleClientSecret) {
+        throw new AppError(400, 'Google OAuth не настроен в .env');
+      }
+
+      const state = crypto.randomBytes(16).toString('hex');
+      res.cookie('ryadom_oauth_state', state, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: resolveCookieSecure(req, cfg.cookieSecure),
+        maxAge: 10 * 60 * 1000,
+        path: '/',
+      });
+
+      const params = new URLSearchParams({
+        client_id: cfg.googleClientId,
+        redirect_uri: cfg.googleCallbackUrl,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state,
+        prompt: 'select_account',
+      });
+
+      res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/auth/google/callback', async (req, res, next) => {
+    try {
+      const code = req.query.code as string | undefined;
+      const state = req.query.state as string | undefined;
+      const expectedState = req.cookies?.ryadom_oauth_state as string | undefined;
+      res.clearCookie('ryadom_oauth_state', { path: '/' });
+
+      if (!code || !state || !expectedState || state !== expectedState) {
+        res.redirect(buildClientUrl(cfg.clientOrigin, '/login?error=oauth_state'));
+        return;
+      }
+
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: cfg.googleClientId,
+          client_secret: cfg.googleClientSecret,
+          redirect_uri: cfg.googleCallbackUrl,
+          grant_type: 'authorization_code',
+        }),
+      });
+
+      if (!tokenRes.ok) {
+        res.redirect(buildClientUrl(cfg.clientOrigin, '/login?error=oauth_token'));
+        return;
+      }
+
+      const tokenData = (await tokenRes.json()) as { access_token?: string };
+      if (!tokenData.access_token) {
+        res.redirect(buildClientUrl(cfg.clientOrigin, '/login?error=oauth_token'));
+        return;
+      }
+
+      const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+
+      if (!profileRes.ok) {
+        res.redirect(buildClientUrl(cfg.clientOrigin, '/login?error=oauth_profile'));
+        return;
+      }
+
+      const profile = (await profileRes.json()) as {
+        sub?: string;
+        email?: string;
+        name?: string;
+      };
+
+      if (!profile.sub || !profile.email) {
+        res.redirect(buildClientUrl(cfg.clientOrigin, '/login?error=oauth_profile'));
+        return;
+      }
+
+      const user = findOrCreateOAuthUser(db, {
+        provider: 'google',
+        providerSubject: profile.sub,
+        email: profile.email,
+        suggestedFullName: profile.name,
+      });
+
+      const token = signAuthToken(user.id, cfg.jwtSecret);
+      setSessionCookie(req, res, token, cfg.cookieSecure);
+      res.redirect(buildClientUrl(cfg.clientOrigin, '/'));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+    res.json({ ok: true });
+  });
+
+  router.get('/me', requireAuth, (req, res) => {
+    const user = req.user!;
+    const membership = getUserFamilyMembership(db, user.id);
+    res.json({
+      user,
+      family: membership?.family ?? null,
+      role: membership?.role ?? null,
+    });
+  });
+
+  router.patch('/me', requireAuth, (req, res, next) => {
+    try {
+      const data = profileSchema.parse(req.body);
+      const user = updateUserProfile(db, req.user!.id, data);
+      const membership = getUserFamilyMembership(db, user.id);
+      if (membership) {
+        familyEventBus.emit(membership.family.id, 'family_changed');
+      }
+      res.json({
+        user,
+        family: membership?.family ?? null,
+        role: membership?.role ?? null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/onboarding', requireAuth, (req, res, next) => {
+    try {
+      const data = onboardingSchema.parse(req.body);
+      const result = completeOnboarding(db, {
+        userId: req.user!.id,
+        fullName: data.fullName,
+        birthDate: data.birthDate,
+        inviteCode: data.inviteCode,
+        familyName: data.familyName,
+      });
+      familyEventBus.emit(result.family.id, 'family_changed');
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}

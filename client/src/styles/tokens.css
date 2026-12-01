@@ -1,0 +1,42 @@
+:root {
+  /* Тёплая минималистичная палитра «Рядом» */
+  --bg-page: #FAF7F2;
+  --bg-card: #FFFFFF;
+  --bg-subtle: #F3EFE7;
+  --bg-hover: #ECE6DA;
+
+  --border-soft: #E7DFD2;
+  --border-strong: #D3C8B5;
+
+  --text-main: #2A2521;
+  --text-muted: #726960;
+  --text-subtle: #9A9086;
+
+  /* Основной спокойный шалфейный акцент */
+  --accent: #3F6E5B;
+  --accent-hover: #335B4B;
+  --accent-soft: #EAF2EE;
+  --accent-on: #FFFFFF;
+
+  /* Тёплый терракотовый вторичный акцент */
+  --warm: #C96B42;
+  --warm-soft: #FBF0EA;
+
+  /* Функциональные статусы сроков годности */
+  --status-ok-bg: #EAF2EE;
+  --status-ok-text: #2F5D4B;
+  --status-soon-bg: #FDF2DF;
+  --status-soon-text: #9E620C;
+  --status-expired-bg: #FCEAE8;
+  --status-expired-text: #AD3A31;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-full: 999px;
+
+  --shadow-card: 0 1px 2px rgba(42, 37, 33, 0.04);
+  --shadow-modal: 0 14px 36px rgba(42, 37, 33, 0.14);
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
