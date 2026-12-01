@@ -1,6 +1,6 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { Router } from 'express';
 import { z } from 'zod';
+import type { DbClient } from '../db/database.js';
 import { createAuthMiddleware } from '../middleware/auth.js';
 import { familyEventBus } from '../services/eventBus.js';
 import { requireFamilyId } from '../services/kitService.js';
@@ -60,16 +60,16 @@ const openMedicineSchema = z.object({
 });
 
 export function createMedicinesRouter(
-  db: DatabaseSync,
+  db: DbClient,
   jwtSecret: string,
   expiringSoonDays: number
 ): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(db, jwtSecret);
 
-  router.get('/kits/:kitId/medicines', requireAuth, (req, res, next) => {
+  router.get('/kits/:kitId/medicines', requireAuth, async (req, res, next) => {
     try {
-      const medicines = listKitMedicines(
+      const medicines = await listKitMedicines(
         db,
         req.user!.id,
         String(req.params.kitId),
@@ -81,17 +81,17 @@ export function createMedicinesRouter(
     }
   });
 
-  router.post('/kits/:kitId/medicines', requireAuth, (req, res, next) => {
+  router.post('/kits/:kitId/medicines', requireAuth, async (req, res, next) => {
     try {
       const data = createMedicineSchema.parse(req.body);
-      const medicine = createMedicine(
+      const medicine = await createMedicine(
         db,
         req.user!.id,
         String(req.params.kitId),
         expiringSoonDays,
         data
       );
-      const familyId = requireFamilyId(db, req.user!.id);
+      const familyId = await requireFamilyId(db, req.user!.id);
       familyEventBus.emit(familyId, 'medicines_changed');
       res.status(201).json({ medicine });
     } catch (err) {
@@ -99,7 +99,7 @@ export function createMedicinesRouter(
     }
   });
 
-  router.get('/medicines', requireAuth, (req, res, next) => {
+  router.get('/medicines', requireAuth, async (req, res, next) => {
     try {
       const q = typeof req.query.q === 'string' ? req.query.q : undefined;
       const rawStatus = typeof req.query.status === 'string' ? req.query.status : undefined;
@@ -115,7 +115,7 @@ export function createMedicinesRouter(
         ? categoryParsed.data
         : undefined;
 
-      const medicines = searchFamilyMedicines(db, req.user!.id, expiringSoonDays, {
+      const medicines = await searchFamilyMedicines(db, req.user!.id, expiringSoonDays, {
         query: q,
         status,
         category,
@@ -126,17 +126,17 @@ export function createMedicinesRouter(
     }
   });
 
-  router.patch('/medicines/:medicineId', requireAuth, (req, res, next) => {
+  router.patch('/medicines/:medicineId', requireAuth, async (req, res, next) => {
     try {
       const data = updateMedicineSchema.parse(req.body);
-      const medicine = updateMedicine(
+      const medicine = await updateMedicine(
         db,
         req.user!.id,
         String(req.params.medicineId),
         expiringSoonDays,
         data
       );
-      const familyId = requireFamilyId(db, req.user!.id);
+      const familyId = await requireFamilyId(db, req.user!.id);
       familyEventBus.emit(familyId, 'medicines_changed');
       res.json({ medicine });
     } catch (err) {
@@ -144,16 +144,16 @@ export function createMedicinesRouter(
     }
   });
 
-  router.post('/medicines/:medicineId/open', requireAuth, (req, res, next) => {
+  router.post('/medicines/:medicineId/open', requireAuth, async (req, res, next) => {
     try {
       const data = openMedicineSchema.parse(req.body ?? {});
-      const medicine = markMedicineOpenedToday(
+      const medicine = await markMedicineOpenedToday(
         db,
         req.user!.id,
         String(req.params.medicineId),
         data.paoDays
       );
-      const familyId = requireFamilyId(db, req.user!.id);
+      const familyId = await requireFamilyId(db, req.user!.id);
       familyEventBus.emit(familyId, 'medicines_changed');
       res.json({ medicine });
     } catch (err) {
@@ -161,9 +161,9 @@ export function createMedicinesRouter(
     }
   });
 
-  router.delete('/medicines/:medicineId', requireAuth, (req, res, next) => {
+  router.delete('/medicines/:medicineId', requireAuth, async (req, res, next) => {
     try {
-      const { familyId } = deleteMedicine(
+      const { familyId } = await deleteMedicine(
         db,
         req.user!.id,
         String(req.params.medicineId)

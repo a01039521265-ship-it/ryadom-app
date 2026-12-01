@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { CookieSecureMode } from '../config.js';
+import type { DbClient } from '../db/database.js';
 import { AUTH_COOKIE_NAME, createAuthMiddleware } from '../middleware/auth.js';
 import { createRateLimitMiddleware } from '../middleware/rateLimit.js';
 import {
@@ -80,7 +80,7 @@ function setSessionCookie(
   });
 }
 
-export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Router {
+export function createAuthRouter(db: DbClient, cfg: AuthRouterConfig): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(db, cfg.jwtSecret);
   const authRateLimit = createRateLimitMiddleware({
@@ -96,13 +96,13 @@ export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Route
     });
   });
 
-  router.post('/auth/oauth-demo', authRateLimit, (req, res, next) => {
+  router.post('/auth/oauth-demo', authRateLimit, async (req, res, next) => {
     try {
       if (!cfg.enableDemoAuth) {
         throw new AppError(403, 'Демо-авторизация отключена в production-режиме');
       }
       const data = demoOAuthSchema.parse(req.body);
-      const user = findOrCreateOAuthUser(db, {
+      const user = await findOrCreateOAuthUser(db, {
         provider: data.provider,
         providerSubject: data.email.toLowerCase(),
         email: data.email,
@@ -112,7 +112,7 @@ export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Route
       const token = signAuthToken(user.id, cfg.jwtSecret);
       setSessionCookie(req, res, token, cfg.cookieSecure);
 
-      const membership = getUserFamilyMembership(db, user.id);
+      const membership = await getUserFamilyMembership(db, user.id);
       res.json({
         user,
         family: membership?.family ?? null,
@@ -215,7 +215,7 @@ export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Route
         return;
       }
 
-      const user = findOrCreateOAuthUser(db, {
+      const user = await findOrCreateOAuthUser(db, {
         provider: 'google',
         providerSubject: profile.sub,
         email: profile.email,
@@ -235,21 +235,25 @@ export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Route
     res.json({ ok: true });
   });
 
-  router.get('/me', requireAuth, (req, res) => {
-    const user = req.user!;
-    const membership = getUserFamilyMembership(db, user.id);
-    res.json({
-      user,
-      family: membership?.family ?? null,
-      role: membership?.role ?? null,
-    });
+  router.get('/me', requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user!;
+      const membership = await getUserFamilyMembership(db, user.id);
+      res.json({
+        user,
+        family: membership?.family ?? null,
+        role: membership?.role ?? null,
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
-  router.patch('/me', requireAuth, (req, res, next) => {
+  router.patch('/me', requireAuth, async (req, res, next) => {
     try {
       const data = profileSchema.parse(req.body);
-      const user = updateUserProfile(db, req.user!.id, data);
-      const membership = getUserFamilyMembership(db, user.id);
+      const user = await updateUserProfile(db, req.user!.id, data);
+      const membership = await getUserFamilyMembership(db, user.id);
       if (membership) {
         familyEventBus.emit(membership.family.id, 'family_changed');
       }
@@ -263,10 +267,10 @@ export function createAuthRouter(db: DatabaseSync, cfg: AuthRouterConfig): Route
     }
   });
 
-  router.post('/onboarding', requireAuth, (req, res, next) => {
+  router.post('/onboarding', requireAuth, async (req, res, next) => {
     try {
       const data = onboardingSchema.parse(req.body);
-      const result = completeOnboarding(db, {
+      const result = await completeOnboarding(db, {
         userId: req.user!.id,
         fullName: data.fullName,
         birthDate: data.birthDate,

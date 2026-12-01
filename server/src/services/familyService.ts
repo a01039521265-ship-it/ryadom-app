@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient, DbRunner } from '../db/database.js';
 import type { AuthProvider, Family, FamilyMember, FamilyRole, User } from '../types/domain.js';
 import { AppError } from '../utils/errors.js';
 import { findUserById } from './authService.js';
@@ -29,13 +29,13 @@ function mapFamily(row: FamilyRow): Family {
     id: row.id,
     name: row.name,
     inviteCode: row.invite_code,
-    expiringSoonDays: row.expiring_soon_days ?? 30,
+    expiringSoonDays: Number(row.expiring_soon_days ?? 30),
     createdBy: row.created_by,
     createdAt: row.created_at,
   };
 }
 
-function generateInviteCode(db: DatabaseSync): string {
+async function generateInviteCode(db: DbRunner): Promise<string> {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   for (let attempt = 0; attempt < 20; attempt++) {
     let suffix = '';
@@ -43,7 +43,7 @@ function generateInviteCode(db: DatabaseSync): string {
       suffix += alphabet[crypto.randomInt(0, alphabet.length)];
     }
     const code = `RYD-${suffix}`;
-    const clash = db.prepare('SELECT id FROM families WHERE invite_code = ?').get(code);
+    const clash = await db.queryOne('SELECT id FROM families WHERE invite_code = ?', [code]);
     if (!clash) {
       return code;
     }
@@ -51,18 +51,19 @@ function generateInviteCode(db: DatabaseSync): string {
   throw new AppError(500, 'Не удалось сгенерировать код приглашения');
 }
 
-export function getUserFamilyMembership(
-  db: DatabaseSync,
+export async function getUserFamilyMembership(
+  db: DbRunner,
   userId: string
-): { family: Family; role: FamilyRole } | null {
-  const row = db
-    .prepare(`
+): Promise<{ family: Family; role: FamilyRole } | null> {
+  const row = await db.queryOne<FamilyRow & { role: FamilyRole }>(
+    `
       SELECT f.*, fm.role
       FROM family_members fm
       JOIN families f ON f.id = fm.family_id
       WHERE fm.user_id = ?
-    `)
-    .get(userId) as (FamilyRow & { role: FamilyRole }) | undefined;
+    `,
+    [userId]
+  );
 
   if (!row) {
     return null;
@@ -74,24 +75,25 @@ export function getUserFamilyMembership(
   };
 }
 
-export function getFamilyDetails(
-  db: DatabaseSync,
+export async function getFamilyDetails(
+  db: DbClient,
   userId: string
-): { family: Family; role: FamilyRole; members: FamilyMember[] } {
-  const membership = getUserFamilyMembership(db, userId);
+): Promise<{ family: Family; role: FamilyRole; members: FamilyMember[] }> {
+  const membership = await getUserFamilyMembership(db, userId);
   if (!membership) {
     throw new AppError(404, 'Вы ещё не состоите в семье');
   }
 
-  const rows = db
-    .prepare(`
+  const rows = await db.queryAll<MemberRow>(
+    `
       SELECT fm.*, u.full_name, u.email, u.auth_provider
       FROM family_members fm
       JOIN users u ON u.id = fm.user_id
       WHERE fm.family_id = ?
       ORDER BY CASE WHEN fm.role = 'owner' THEN 0 ELSE 1 END, fm.joined_at ASC
-    `)
-    .all(membership.family.id) as unknown as MemberRow[];
+    `,
+    [membership.family.id]
+  );
 
   const members: FamilyMember[] = rows.map((row) => ({
     id: row.id,
@@ -111,8 +113,8 @@ export function getFamilyDetails(
   };
 }
 
-export function completeOnboarding(
-  db: DatabaseSync,
+export async function completeOnboarding(
+  db: DbClient,
   params: {
     userId: string;
     fullName: string;
@@ -120,26 +122,26 @@ export function completeOnboarding(
     inviteCode?: string;
     familyName?: string;
   }
-): { user: User; family: Family; role: FamilyRole } {
-  const user = findUserById(db, params.userId);
+): Promise<{ user: User; family: Family; role: FamilyRole }> {
+  const user = await findUserById(db, params.userId);
   if (!user) {
     throw new AppError(404, 'Пользователь не найден');
   }
 
-  const existingMembership = getUserFamilyMembership(db, params.userId);
+  const existingMembership = await getUserFamilyMembership(db, params.userId);
   const normalizedCode = params.inviteCode?.trim().toUpperCase();
 
   let targetFamily: Family | null = null;
   let assignedRole: FamilyRole = 'member';
 
   if (existingMembership) {
-    // Пользователь уже в семье — просто обновляем анкету
     targetFamily = existingMembership.family;
     assignedRole = existingMembership.role;
   } else if (normalizedCode) {
-    const familyRow = db
-      .prepare('SELECT * FROM families WHERE UPPER(invite_code) = ?')
-      .get(normalizedCode) as FamilyRow | undefined;
+    const familyRow = await db.queryOne<FamilyRow>(
+      'SELECT * FROM families WHERE UPPER(invite_code) = ?',
+      [normalizedCode]
+    );
 
     if (!familyRow) {
       throw new AppError(404, 'Семья с таким кодом приглашения не найдена');
@@ -148,30 +150,37 @@ export function completeOnboarding(
     assignedRole = 'member';
   }
 
-  db.exec('BEGIN');
-  try {
-    db.prepare(`
-      UPDATE users
-      SET full_name = ?, birth_date = ?, onboarding_completed = 1
-      WHERE id = ?
-    `).run(params.fullName.trim(), params.birthDate, params.userId);
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(
+      `
+        UPDATE users
+        SET full_name = ?, birth_date = ?, onboarding_completed = 1
+        WHERE id = ?
+      `,
+      [params.fullName.trim(), params.birthDate, params.userId]
+    );
 
     if (!existingMembership) {
       if (!targetFamily) {
         const familyId = crypto.randomUUID();
-        const inviteCode = generateInviteCode(db);
+        const inviteCode = await generateInviteCode(tx);
         const name = params.familyName?.trim() || 'Наша семья';
 
-        db.prepare(`
-          INSERT INTO families (id, name, invite_code, created_by)
-          VALUES (?, ?, ?, ?)
-        `).run(familyId, name, inviteCode, params.userId);
+        await tx.execute(
+          `
+            INSERT INTO families (id, name, invite_code, created_by)
+            VALUES (?, ?, ?, ?)
+          `,
+          [familyId, name, inviteCode, params.userId]
+        );
 
-        // Создаём стартовую аптечку для новой семьи, чтобы экран не был пустым
-        db.prepare(`
-          INSERT INTO kits (id, family_id, name, description, created_by)
-          VALUES (?, ?, 'Домашняя аптечка', 'Основной запас лекарств дома', ?)
-        `).run(crypto.randomUUID(), familyId, params.userId);
+        await tx.execute(
+          `
+            INSERT INTO kits (id, family_id, name, description, created_by)
+            VALUES (?, ?, 'Домашняя аптечка', 'Основной запас лекарств дома', ?)
+          `,
+          [crypto.randomUUID(), familyId, params.userId]
+        );
 
         targetFamily = {
           id: familyId,
@@ -184,28 +193,31 @@ export function completeOnboarding(
         assignedRole = 'owner';
       }
 
-      db.prepare(`
-        INSERT INTO family_members (id, family_id, user_id, role)
-        VALUES (?, ?, ?, ?)
-      `).run(crypto.randomUUID(), targetFamily.id, params.userId, assignedRole);
+      await tx.execute(
+        `
+          INSERT INTO family_members (id, family_id, user_id, role)
+          VALUES (?, ?, ?, ?)
+        `,
+        [crypto.randomUUID(), targetFamily.id, params.userId, assignedRole]
+      );
     }
 
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+    const updatedUser = (await findUserById(tx, params.userId))!;
+    return {
+      user: updatedUser,
+      family: targetFamily!,
+      role: assignedRole,
+    };
+  });
 
-  const updatedUser = findUserById(db, params.userId)!;
-  return {
-    user: updatedUser,
-    family: targetFamily!,
-    role: assignedRole,
-  };
+  return result;
 }
 
-export function regenerateInviteCode(db: DatabaseSync, userId: string): Family {
-  const membership = getUserFamilyMembership(db, userId);
+export async function regenerateInviteCode(
+  db: DbClient,
+  userId: string
+): Promise<Family> {
+  const membership = await getUserFamilyMembership(db, userId);
   if (!membership) {
     throw new AppError(404, 'Семья не найдена');
   }
@@ -213,11 +225,11 @@ export function regenerateInviteCode(db: DatabaseSync, userId: string): Family {
     throw new AppError(403, 'Только создатель семьи может обновить код приглашения');
   }
 
-  const nextCode = generateInviteCode(db);
-  db.prepare('UPDATE families SET invite_code = ? WHERE id = ?').run(
+  const nextCode = await generateInviteCode(db);
+  await db.execute('UPDATE families SET invite_code = ? WHERE id = ?', [
     nextCode,
-    membership.family.id
-  );
+    membership.family.id,
+  ]);
 
   return {
     ...membership.family,
@@ -225,12 +237,12 @@ export function regenerateInviteCode(db: DatabaseSync, userId: string): Family {
   };
 }
 
-export function updateFamily(
-  db: DatabaseSync,
+export async function updateFamily(
+  db: DbClient,
   userId: string,
   params: { name?: string; expiringSoonDays?: number }
-): Family {
-  const membership = getUserFamilyMembership(db, userId);
+): Promise<Family> {
+  const membership = await getUserFamilyMembership(db, userId);
   if (!membership) {
     throw new AppError(404, 'Семья не найдена');
   }
@@ -244,11 +256,11 @@ export function updateFamily(
       ? params.expiringSoonDays
       : membership.family.expiringSoonDays;
 
-  db.prepare('UPDATE families SET name = ?, expiring_soon_days = ? WHERE id = ?').run(
+  await db.execute('UPDATE families SET name = ?, expiring_soon_days = ? WHERE id = ?', [
     nextName,
     nextDays,
-    membership.family.id
-  );
+    membership.family.id,
+  ]);
 
   return {
     ...membership.family,
@@ -257,61 +269,59 @@ export function updateFamily(
   };
 }
 
-export function leaveFamily(db: DatabaseSync, userId: string): {
-  user: User;
-  formerFamilyId: string;
-} {
-  const membership = getUserFamilyMembership(db, userId);
+export async function leaveFamily(
+  db: DbClient,
+  userId: string
+): Promise<{ user: User; formerFamilyId: string }> {
+  const membership = await getUserFamilyMembership(db, userId);
   if (!membership) {
     throw new AppError(404, 'Вы не состоите в семье');
   }
 
   const familyId = membership.family.id;
 
-  db.exec('BEGIN');
-  try {
+  const updatedUser = await db.transaction(async (tx) => {
     if (membership.role === 'owner') {
-      const nextOwner = db
-        .prepare(`
+      const nextOwner = await tx.queryOne<{ id: string; user_id: string }>(
+        `
           SELECT id, user_id
           FROM family_members
           WHERE family_id = ? AND user_id != ?
           ORDER BY joined_at ASC
           LIMIT 1
-        `)
-        .get(familyId, userId) as { id: string; user_id: string } | undefined;
+        `,
+        [familyId, userId]
+      );
 
       if (nextOwner) {
-        db.prepare("UPDATE family_members SET role = 'owner' WHERE id = ?").run(nextOwner.id);
-        db.prepare('DELETE FROM family_members WHERE user_id = ?').run(userId);
+        await tx.execute("UPDATE family_members SET role = 'owner' WHERE id = ?", [
+          nextOwner.id,
+        ]);
+        await tx.execute('DELETE FROM family_members WHERE user_id = ?', [userId]);
       } else {
-        // Если владелец был единственным участником, удаляем пустую семью и её аптечки
-        db.prepare('DELETE FROM families WHERE id = ?').run(familyId);
+        await tx.execute('DELETE FROM families WHERE id = ?', [familyId]);
       }
     } else {
-      db.prepare('DELETE FROM family_members WHERE user_id = ?').run(userId);
+      await tx.execute('DELETE FROM family_members WHERE user_id = ?', [userId]);
     }
 
-    db.prepare('DELETE FROM notification_reads WHERE user_id = ?').run(userId);
-    db.prepare('UPDATE users SET onboarding_completed = 0 WHERE id = ?').run(userId);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+    await tx.execute('DELETE FROM notification_reads WHERE user_id = ?', [userId]);
+    await tx.execute('UPDATE users SET onboarding_completed = 0 WHERE id = ?', [userId]);
+    return (await findUserById(tx, userId))!;
+  });
 
   return {
-    user: findUserById(db, userId)!,
+    user: updatedUser,
     formerFamilyId: familyId,
   };
 }
 
-export function removeFamilyMember(
-  db: DatabaseSync,
+export async function removeFamilyMember(
+  db: DbClient,
   ownerUserId: string,
   targetUserId: string
-): { familyId: string } {
-  const membership = getUserFamilyMembership(db, ownerUserId);
+): Promise<{ familyId: string }> {
+  const membership = await getUserFamilyMembership(db, ownerUserId);
   if (!membership) {
     throw new AppError(404, 'Семья не найдена');
   }
@@ -322,26 +332,22 @@ export function removeFamilyMember(
     throw new AppError(400, 'Чтобы выйти из семьи, используйте кнопку «Выйти из семьи»');
   }
 
-  const target = db
-    .prepare('SELECT id FROM family_members WHERE family_id = ? AND user_id = ?')
-    .get(membership.family.id, targetUserId);
+  const target = await db.queryOne(
+    'SELECT id FROM family_members WHERE family_id = ? AND user_id = ?',
+    [membership.family.id, targetUserId]
+  );
   if (!target) {
     throw new AppError(404, 'Участник не найден в вашей семье');
   }
 
-  db.exec('BEGIN');
-  try {
-    db.prepare('DELETE FROM family_members WHERE family_id = ? AND user_id = ?').run(
+  await db.transaction(async (tx) => {
+    await tx.execute('DELETE FROM family_members WHERE family_id = ? AND user_id = ?', [
       membership.family.id,
-      targetUserId
-    );
-    db.prepare('DELETE FROM notification_reads WHERE user_id = ?').run(targetUserId);
-    db.prepare('UPDATE users SET onboarding_completed = 0 WHERE id = ?').run(targetUserId);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+      targetUserId,
+    ]);
+    await tx.execute('DELETE FROM notification_reads WHERE user_id = ?', [targetUserId]);
+    await tx.execute('UPDATE users SET onboarding_completed = 0 WHERE id = ?', [targetUserId]);
+  });
 
   return { familyId: membership.family.id };
 }

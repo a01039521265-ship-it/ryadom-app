@@ -21,6 +21,8 @@ export const config = {
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   expiringSoonDays: Number(process.env.EXPIRING_SOON_DAYS || 30),
   dbPath: process.env.DB_PATH || path.resolve(process.cwd(), 'data', 'ryadom.sqlite'),
+  tursoDatabaseUrl: process.env.TURSO_DATABASE_URL || '',
+  tursoAuthToken: process.env.TURSO_AUTH_TOKEN || '',
   clientDistPath:
     process.env.CLIENT_DIST_PATH ||
     path.resolve(import.meta.dirname, '../../client/dist'),

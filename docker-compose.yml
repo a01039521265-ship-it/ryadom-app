@@ -9,6 +9,8 @@ services:
       NODE_ENV: production
       PORT: 4000
       DB_PATH: /app/data/ryadom.sqlite
+      TURSO_DATABASE_URL: ${TURSO_DATABASE_URL:-}
+      TURSO_AUTH_TOKEN: ${TURSO_AUTH_TOKEN:-}
       CLIENT_DIST_PATH: /app/client/dist
       JWT_SECRET: ${JWT_SECRET:-ryadom-local-docker-secret-change-me}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:4000}

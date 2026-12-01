@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import jwt from 'jsonwebtoken';
+import type { DbClient, DbRunner } from '../db/database.js';
 import type { AuthProvider, User } from '../types/domain.js';
 import { AppError } from '../utils/errors.js';
 
@@ -23,64 +23,71 @@ function mapUserRow(row: UserRow): User {
     providerSubject: row.provider_subject,
     fullName: row.full_name,
     birthDate: row.birth_date,
-    onboardingCompleted: Boolean(row.onboarding_completed),
+    onboardingCompleted: Boolean(Number(row.onboarding_completed)),
     createdAt: row.created_at,
   };
 }
 
-export function findUserById(db: DatabaseSync, userId: string): User | null {
-  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow | undefined;
+export async function findUserById(db: DbRunner, userId: string): Promise<User | null> {
+  const row = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = ?', [userId]);
   return row ? mapUserRow(row) : null;
 }
 
-export function findOrCreateOAuthUser(
-  db: DatabaseSync,
+export async function findOrCreateOAuthUser(
+  db: DbClient,
   params: {
     provider: AuthProvider;
     providerSubject: string;
     email: string;
     suggestedFullName?: string;
   }
-): User {
-  const existing = db
-    .prepare('SELECT * FROM users WHERE auth_provider = ? AND provider_subject = ?')
-    .get(params.provider, params.providerSubject) as UserRow | undefined;
+): Promise<User> {
+  const existing = await db.queryOne<UserRow>(
+    'SELECT * FROM users WHERE auth_provider = ? AND provider_subject = ?',
+    [params.provider, params.providerSubject]
+  );
 
   if (existing) {
     return mapUserRow(existing);
   }
 
   const userId = crypto.randomUUID();
-  db.prepare(`
-    INSERT INTO users (id, email, auth_provider, provider_subject, full_name, onboarding_completed)
-    VALUES (?, ?, ?, ?, ?, 0)
-  `).run(
-    userId,
-    params.email.trim().toLowerCase(),
-    params.provider,
-    params.providerSubject,
-    params.suggestedFullName?.trim() || null
+  await db.execute(
+    `
+      INSERT INTO users (id, email, auth_provider, provider_subject, full_name, onboarding_completed)
+      VALUES (?, ?, ?, ?, ?, 0)
+    `,
+    [
+      userId,
+      params.email.trim().toLowerCase(),
+      params.provider,
+      params.providerSubject,
+      params.suggestedFullName?.trim() || null,
+    ]
   );
 
-  const created = findUserById(db, userId);
+  const created = await findUserById(db, userId);
   if (!created) {
     throw new AppError(500, 'Не удалось создать пользователя');
   }
   return created;
 }
 
-export function updateUserProfile(
-  db: DatabaseSync,
+export async function updateUserProfile(
+  db: DbClient,
   userId: string,
   params: { fullName: string; birthDate: string }
-): User {
-  db.prepare(`
-    UPDATE users
-    SET full_name = ?, birth_date = ?
-    WHERE id = ?
-  `).run(params.fullName.trim(), params.birthDate, userId);
+): Promise<User> {
+  await db.execute(
+    `
+      UPDATE users
+      SET full_name = ?, birth_date = ?
+      WHERE id = ?
+    `,
+    [params.fullName.trim(), params.birthDate, userId]
+  );
 
-  const updated = findUserById(db, userId);
+  const updated = await findUserById(db, userId);
   if (!updated) {
     throw new AppError(404, 'Пользователь не найден');
   }

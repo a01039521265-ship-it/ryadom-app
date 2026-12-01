@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient } from '../db/database.js';
 import { findUserById, verifyAuthToken } from '../services/authService.js';
 import type { User } from '../types/domain.js';
 import { AppError } from '../utils/errors.js';
@@ -14,8 +14,12 @@ declare global {
   }
 }
 
-export function createAuthMiddleware(db: DatabaseSync, jwtSecret: string) {
-  return function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+export function createAuthMiddleware(db: DbClient, jwtSecret: string) {
+  return async function requireAuth(
+    req: Request,
+    _res: Response,
+    next: NextFunction
+  ): Promise<void> {
     const token = req.cookies?.[AUTH_COOKIE_NAME] as string | undefined;
     if (!token) {
       next(new AppError(401, 'Требуется авторизация'));
@@ -24,7 +28,7 @@ export function createAuthMiddleware(db: DatabaseSync, jwtSecret: string) {
 
     try {
       const userId = verifyAuthToken(token, jwtSecret);
-      const user = findUserById(db, userId);
+      const user = await findUserById(db, userId);
       if (!user) {
         next(new AppError(401, 'Пользователь сессии не найден'));
         return;

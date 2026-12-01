@@ -1,6 +1,6 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { Router } from 'express';
 import { z } from 'zod';
+import type { DbClient } from '../db/database.js';
 import { createAuthMiddleware } from '../middleware/auth.js';
 import { familyEventBus } from '../services/eventBus.js';
 import {
@@ -21,23 +21,23 @@ const updateFamilySchema = z.object({
     .optional(),
 });
 
-export function createFamilyRouter(db: DatabaseSync, jwtSecret: string): Router {
+export function createFamilyRouter(db: DbClient, jwtSecret: string): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(db, jwtSecret);
 
-  router.get('/family', requireAuth, (req, res, next) => {
+  router.get('/family', requireAuth, async (req, res, next) => {
     try {
-      const details = getFamilyDetails(db, req.user!.id);
+      const details = await getFamilyDetails(db, req.user!.id);
       res.json(details);
     } catch (err) {
       next(err);
     }
   });
 
-  router.patch('/family', requireAuth, (req, res, next) => {
+  router.patch('/family', requireAuth, async (req, res, next) => {
     try {
       const data = updateFamilySchema.parse(req.body);
-      const family = updateFamily(db, req.user!.id, data);
+      const family = await updateFamily(db, req.user!.id, data);
       familyEventBus.emit(family.id, 'family_changed');
       res.json({ family });
     } catch (err) {
@@ -45,9 +45,9 @@ export function createFamilyRouter(db: DatabaseSync, jwtSecret: string): Router 
     }
   });
 
-  router.post('/family/regenerate-code', requireAuth, (req, res, next) => {
+  router.post('/family/regenerate-code', requireAuth, async (req, res, next) => {
     try {
-      const family = regenerateInviteCode(db, req.user!.id);
+      const family = await regenerateInviteCode(db, req.user!.id);
       familyEventBus.emit(family.id, 'family_changed');
       res.json({ family });
     } catch (err) {
@@ -55,9 +55,9 @@ export function createFamilyRouter(db: DatabaseSync, jwtSecret: string): Router 
     }
   });
 
-  router.post('/family/leave', requireAuth, (req, res, next) => {
+  router.post('/family/leave', requireAuth, async (req, res, next) => {
     try {
-      const result = leaveFamily(db, req.user!.id);
+      const result = await leaveFamily(db, req.user!.id);
       familyEventBus.emit(result.formerFamilyId, 'family_changed');
       res.json({
         user: result.user,
@@ -69,9 +69,9 @@ export function createFamilyRouter(db: DatabaseSync, jwtSecret: string): Router 
     }
   });
 
-  router.delete('/family/members/:userId', requireAuth, (req, res, next) => {
+  router.delete('/family/members/:userId', requireAuth, async (req, res, next) => {
     try {
-      const result = removeFamilyMember(db, req.user!.id, String(req.params.userId));
+      const result = await removeFamilyMember(db, req.user!.id, String(req.params.userId));
       familyEventBus.emit(result.familyId, 'family_changed');
       res.json({ ok: true });
     } catch (err) {

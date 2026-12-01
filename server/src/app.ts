@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
+import type { DbClient } from './db/database.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createAuthRouter, type AuthRouterConfig } from './routes/auth.js';
 import { createEventsRouter } from './routes/events.js';
@@ -18,7 +18,7 @@ export interface AppConfig extends AuthRouterConfig {
   clientDistPath?: string;
 }
 
-export function createApp(db: DatabaseSync, cfg: AppConfig): express.Express {
+export function createApp(db: DbClient, cfg: AppConfig): express.Express {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -52,9 +52,13 @@ export function createApp(db: DatabaseSync, cfg: AppConfig): express.Express {
   app.use(express.json());
   app.use(cookieParser());
 
-  app.get('/api/health', (_req, res) => {
-    db.prepare('SELECT 1').get();
-    res.json({ status: 'ok', service: 'ryadom-server' });
+  app.get('/api/health', async (_req, res, next) => {
+    try {
+      await db.queryOne('SELECT 1');
+      res.json({ status: 'ok', service: 'ryadom-server' });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.use('/api', createAuthRouter(db, cfg));

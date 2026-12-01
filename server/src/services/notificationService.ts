@@ -1,21 +1,22 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient } from '../db/database.js';
 import type { NotificationItem } from '../types/domain.js';
 import { searchFamilyMedicines } from './medicineService.js';
 
-export function listNotifications(
-  db: DatabaseSync,
+export async function listNotifications(
+  db: DbClient,
   userId: string,
   expiringSoonDays: number
-): { items: NotificationItem[]; unreadCount: number } {
-  const familyMedicines = searchFamilyMedicines(db, userId, expiringSoonDays, {});
+): Promise<{ items: NotificationItem[]; unreadCount: number }> {
+  const familyMedicines = await searchFamilyMedicines(db, userId, expiringSoonDays, {});
   const alerting = familyMedicines.filter(
     (med): med is typeof med & { status: 'expiring_soon' | 'expired' } =>
       med.status === 'expiring_soon' || med.status === 'expired'
   );
 
-  const readRows = db
-    .prepare('SELECT medicine_id, status_type FROM notification_reads WHERE user_id = ?')
-    .all(userId) as unknown as Array<{ medicine_id: string; status_type: string }>;
+  const readRows = await db.queryAll<{ medicine_id: string; status_type: string }>(
+    'SELECT medicine_id, status_type FROM notification_reads WHERE user_id = ?',
+    [userId]
+  );
 
   const readKeys = new Set(readRows.map((r) => `${r.medicine_id}:${r.status_type}`));
 
@@ -40,24 +41,25 @@ export function listNotifications(
   return { items, unreadCount };
 }
 
-export function markNotificationsRead(
-  db: DatabaseSync,
+export async function markNotificationsRead(
+  db: DbClient,
   userId: string,
   expiringSoonDays: number,
   targetIds?: string[]
-): void {
-  const { items } = listNotifications(db, userId, expiringSoonDays);
+): Promise<void> {
+  const { items } = await listNotifications(db, userId, expiringSoonDays);
   const toMark =
     targetIds && targetIds.length > 0
       ? items.filter((item) => targetIds.includes(item.id))
       : items;
 
-  const stmt = db.prepare(`
-    INSERT OR IGNORE INTO notification_reads (user_id, medicine_id, status_type)
-    VALUES (?, ?, ?)
-  `);
-
   for (const item of toMark) {
-    stmt.run(userId, item.medicineId, item.status);
+    await db.execute(
+      `
+        INSERT OR IGNORE INTO notification_reads (user_id, medicine_id, status_type)
+        VALUES (?, ?, ?)
+      `,
+      [userId, item.medicineId, item.status]
+    );
   }
 }

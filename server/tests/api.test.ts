@@ -19,7 +19,7 @@ async function createTestServer(overrides?: {
   clientDistPath?: string;
   authRateLimitMax?: number;
 }) {
-  const db = createDatabase(':memory:');
+  const db = await createDatabase(':memory:');
   const app = createApp(db, {
     jwtSecret: 'test-secret-strong-enough',
     clientOrigin: 'http://localhost:5173',

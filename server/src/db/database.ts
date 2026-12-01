@@ -1,6 +1,43 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { createClient, type Client, type InArgs, type Transaction } from '@libsql/client';
+
+export interface DbRunner {
+  queryOne<T = Record<string, unknown>>(sql: string, args?: InArgs): Promise<T | undefined>;
+  queryAll<T = Record<string, unknown>>(sql: string, args?: InArgs): Promise<T[]>;
+  execute(sql: string, args?: InArgs): Promise<void>;
+}
+
+export interface DbClient extends DbRunner {
+  transaction<T>(fn: (tx: DbRunner) => Promise<T>): Promise<T>;
+  close(): void;
+}
+
+export interface DatabaseOptions {
+  dbPath?: string;
+  url?: string;
+  authToken?: string;
+}
+
+function wrapRunner(target: Client | Transaction): DbRunner {
+  return {
+    async queryOne<T = Record<string, unknown>>(
+      sql: string,
+      args?: InArgs
+    ): Promise<T | undefined> {
+      const res = await target.execute(args ? { sql, args } : sql);
+      return res.rows[0] as unknown as T | undefined;
+    },
+    async queryAll<T = Record<string, unknown>>(sql: string, args?: InArgs): Promise<T[]> {
+      const res = await target.execute(args ? { sql, args } : sql);
+      return res.rows as unknown as T[];
+    },
+    async execute(sql: string, args?: InArgs): Promise<void> {
+      await target.execute(args ? { sql, args } : sql);
+    },
+  };
+}
 
 function formatOffsetDays(offsetDays: number): string {
   const date = new Date();
@@ -8,17 +45,39 @@ function formatOffsetDays(offsetDays: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function createDatabase(dbPath: string): DatabaseSync {
-  if (dbPath !== ':memory:') {
-    const dir = path.dirname(dbPath);
-    fs.mkdirSync(dir, { recursive: true });
+export async function createDatabase(
+  input: string | DatabaseOptions
+): Promise<DbClient> {
+  const opts: DatabaseOptions = typeof input === 'string' ? { dbPath: input } : input;
+
+  let clientUrl: string;
+  let isLocalFile = false;
+
+  if (opts.url) {
+    clientUrl = opts.url;
+  } else {
+    const dbPath = opts.dbPath || ':memory:';
+    if (dbPath === ':memory:') {
+      clientUrl = ':memory:';
+    } else {
+      const resolved = path.resolve(dbPath);
+      fs.mkdirSync(path.dirname(resolved), { recursive: true });
+      clientUrl = pathToFileURL(resolved).href;
+      isLocalFile = true;
+    }
   }
 
-  const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA journal_mode = WAL;');
+  const client = createClient({
+    url: clientUrl,
+    authToken: opts.authToken || undefined,
+  });
 
-  db.exec(`
+  await client.execute('PRAGMA foreign_keys = ON;');
+  if (isLocalFile) {
+    await client.execute('PRAGMA journal_mode = WAL;');
+  }
+
+  await client.executeMultiple(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL,
@@ -96,37 +155,63 @@ export function createDatabase(dbPath: string): DatabaseSync {
     );
   `);
 
-  // Безопасная миграция для уже существующей локальной БД
-  const familyCols = db
-    .prepare('PRAGMA table_info(families)')
-    .all() as unknown as Array<{ name: string }>;
+  const baseRunner = wrapRunner(client);
+
+  // Безопасная миграция для уже существующей БД
+  const familyCols = await baseRunner.queryAll<{ name: string }>('PRAGMA table_info(families)');
   if (!familyCols.some((c) => c.name === 'expiring_soon_days')) {
-    db.exec('ALTER TABLE families ADD COLUMN expiring_soon_days INTEGER NOT NULL DEFAULT 30;');
+    await baseRunner.execute(
+      'ALTER TABLE families ADD COLUMN expiring_soon_days INTEGER NOT NULL DEFAULT 30;'
+    );
   }
 
-  const medicineCols = db
-    .prepare('PRAGMA table_info(medicines)')
-    .all() as unknown as Array<{ name: string }>;
+  const medicineCols = await baseRunner.queryAll<{ name: string }>(
+    'PRAGMA table_info(medicines)'
+  );
   if (!medicineCols.some((c) => c.name === 'category')) {
-    db.exec("ALTER TABLE medicines ADD COLUMN category TEXT NOT NULL DEFAULT 'other';");
+    await baseRunner.execute(
+      "ALTER TABLE medicines ADD COLUMN category TEXT NOT NULL DEFAULT 'other';"
+    );
   }
   if (!medicineCols.some((c) => c.name === 'opened_at')) {
-    db.exec('ALTER TABLE medicines ADD COLUMN opened_at TEXT;');
+    await baseRunner.execute('ALTER TABLE medicines ADD COLUMN opened_at TEXT;');
   }
   if (!medicineCols.some((c) => c.name === 'pao_days')) {
-    db.exec('ALTER TABLE medicines ADD COLUMN pao_days INTEGER;');
+    await baseRunner.execute('ALTER TABLE medicines ADD COLUMN pao_days INTEGER;');
   }
 
-  return db;
+  return {
+    ...baseRunner,
+    async transaction<T>(fn: (tx: DbRunner) => Promise<T>): Promise<T> {
+      const tx = await client.transaction('write');
+      try {
+        const result = await fn(wrapRunner(tx));
+        await tx.commit();
+        return result;
+      } catch (err) {
+        try {
+          await tx.rollback();
+        } catch {
+          // Игнорируем повторный rollback, если транзакция уже откатилась
+        }
+        throw err;
+      } finally {
+        tx.close();
+      }
+    },
+    close() {
+      client.close();
+    },
+  };
 }
 
 /**
  * Заполняет пустую БД демонстрационной семьёй (код приглашения RYD-2026),
  * чтобы проверяющий мог сразу протестировать готовый список и уведомления.
  */
-export function seedDemoDataIfEmpty(db: DatabaseSync): void {
-  const row = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
-  if (row.count > 0) {
+export async function seedDemoDataIfEmpty(db: DbClient): Promise<void> {
+  const row = await db.queryOne<{ count: number }>('SELECT COUNT(*) AS count FROM users');
+  if (row && Number(row.count) > 0) {
     return;
   }
 
@@ -135,34 +220,46 @@ export function seedDemoDataIfEmpty(db: DatabaseSync): void {
   const homeKitId = 'demo-kit-home';
   const travelKitId = 'demo-kit-travel';
 
-  db.prepare(`
-    INSERT INTO users (id, email, auth_provider, provider_subject, full_name, birth_date, onboarding_completed)
-    VALUES (?, ?, 'google', 'elena.demo@ryadom.local', ?, '1991-05-14', 1)
-  `).run(demoUserId, 'elena.demo@ryadom.local', 'Иванова Елена Сергеевна');
+  await db.execute(
+    `
+      INSERT INTO users (id, email, auth_provider, provider_subject, full_name, birth_date, onboarding_completed)
+      VALUES (?, ?, 'google', 'elena.demo@ryadom.local', ?, '1991-05-14', 1)
+    `,
+    [demoUserId, 'elena.demo@ryadom.local', 'Иванова Елена Сергеевна']
+  );
 
-  db.prepare(`
-    INSERT INTO families (id, name, invite_code, created_by)
-    VALUES (?, ?, 'RYD-2026', ?)
-  `).run(demoFamilyId, 'Семья Ивановых', demoUserId);
+  await db.execute(
+    `
+      INSERT INTO families (id, name, invite_code, created_by)
+      VALUES (?, ?, 'RYD-2026', ?)
+    `,
+    [demoFamilyId, 'Семья Ивановых', demoUserId]
+  );
 
-  db.prepare(`
-    INSERT INTO family_members (id, family_id, user_id, role)
-    VALUES ('demo-member-1', ?, ?, 'owner')
-  `).run(demoFamilyId, demoUserId);
+  await db.execute(
+    `
+      INSERT INTO family_members (id, family_id, user_id, role)
+      VALUES ('demo-member-1', ?, ?, 'owner')
+    `,
+    [demoFamilyId, demoUserId]
+  );
 
-  db.prepare(`
-    INSERT INTO kits (id, family_id, name, description, created_by)
-    VALUES
-      (?, ?, 'Домашняя аптечка', 'Верхняя полка шкафа в прихожей', ?),
-      (?, ?, 'В дорогу', 'Небольшой дорожный органайзер', ?)
-  `).run(homeKitId, demoFamilyId, demoUserId, travelKitId, demoFamilyId, demoUserId);
+  await db.execute(
+    `
+      INSERT INTO kits (id, family_id, name, description, created_by)
+      VALUES
+        (?, ?, 'Домашняя аптечка', 'Верхняя полка шкафа в прихожей', ?),
+        (?, ?, 'В дорогу', 'Небольшой дорожный органайзер', ?)
+    `,
+    [homeKitId, demoFamilyId, demoUserId, travelKitId, demoFamilyId, demoUserId]
+  );
 
-  const insertMedicine = db.prepare(`
+  const insertMedSql = `
     INSERT INTO medicines (id, kit_id, name, category, expires_at, opened_at, pao_days, quantity, note, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  `;
 
-  insertMedicine.run(
+  await db.execute(insertMedSql, [
     'demo-med-1',
     homeKitId,
     'Ибупрофен 400 мг',
@@ -172,9 +269,9 @@ export function seedDemoDataIfEmpty(db: DatabaseSync): void {
     null,
     '16 таб.',
     'При головной боли и температуре',
-    demoUserId
-  );
-  insertMedicine.run(
+    demoUserId,
+  ]);
+  await db.execute(insertMedSql, [
     'demo-med-2',
     homeKitId,
     'Капли в нос Ксилометазолин',
@@ -184,9 +281,9 @@ export function seedDemoDataIfEmpty(db: DatabaseSync): void {
     30,
     '1 флакон',
     'После вскрытия годен 30 дней',
-    demoUserId
-  );
-  insertMedicine.run(
+    demoUserId,
+  ]);
+  await db.execute(insertMedSql, [
     'demo-med-3',
     homeKitId,
     'Мазь от ушибов',
@@ -196,9 +293,9 @@ export function seedDemoDataIfEmpty(db: DatabaseSync): void {
     null,
     '1 тюбик',
     'Нужно заменить на новую',
-    demoUserId
-  );
-  insertMedicine.run(
+    demoUserId,
+  ]);
+  await db.execute(insertMedSql, [
     'demo-med-4',
     travelKitId,
     'Антигистаминный препарат',
@@ -208,11 +305,14 @@ export function seedDemoDataIfEmpty(db: DatabaseSync): void {
     null,
     '10 таб.',
     'От аллергии в поездках',
-    demoUserId
-  );
+    demoUserId,
+  ]);
 
-  db.prepare(`
-    INSERT INTO shopping_items (id, family_id, medicine_id, target_kit_id, name, category, quantity, note, created_by)
-    VALUES ('demo-shop-1', ?, 'demo-med-3', ?, 'Мазь от ушибов', 'first_aid', '1 тюбик', 'Замена просроченной', ?)
-  `).run(demoFamilyId, homeKitId, demoUserId);
+  await db.execute(
+    `
+      INSERT INTO shopping_items (id, family_id, medicine_id, target_kit_id, name, category, quantity, note, created_by)
+      VALUES ('demo-shop-1', ?, 'demo-med-3', ?, 'Мазь от ушибов', 'first_aid', '1 тюбик', 'Замена просроченной', ?)
+    `,
+    [demoFamilyId, homeKitId, demoUserId]
+  );
 }

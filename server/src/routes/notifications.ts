@@ -1,6 +1,6 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { Router } from 'express';
 import { z } from 'zod';
+import type { DbClient } from '../db/database.js';
 import { createAuthMiddleware } from '../middleware/auth.js';
 import {
   listNotifications,
@@ -12,27 +12,27 @@ const readSchema = z.object({
 });
 
 export function createNotificationsRouter(
-  db: DatabaseSync,
+  db: DbClient,
   jwtSecret: string,
   expiringSoonDays: number
 ): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(db, jwtSecret);
 
-  router.get('/notifications', requireAuth, (req, res, next) => {
+  router.get('/notifications', requireAuth, async (req, res, next) => {
     try {
-      const result = listNotifications(db, req.user!.id, expiringSoonDays);
+      const result = await listNotifications(db, req.user!.id, expiringSoonDays);
       res.json(result);
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/notifications/read', requireAuth, (req, res, next) => {
+  router.post('/notifications/read', requireAuth, async (req, res, next) => {
     try {
       const data = readSchema.parse(req.body ?? {});
-      markNotificationsRead(db, req.user!.id, expiringSoonDays, data.ids);
-      const updated = listNotifications(db, req.user!.id, expiringSoonDays);
+      await markNotificationsRead(db, req.user!.id, expiringSoonDays, data.ids);
+      const updated = await listNotifications(db, req.user!.id, expiringSoonDays);
       res.json(updated);
     } catch (err) {
       next(err);

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient } from '../db/database.js';
 import type { MedicineCategory, ShoppingItem } from '../types/domain.js';
 import { AppError } from '../utils/errors.js';
 import { requireFamilyId, requireFamilyKit } from './kitService.js';
@@ -38,34 +38,35 @@ function mapShoppingRow(row: ShoppingJoinedRow): ShoppingItem {
     category: row.category || 'other',
     quantity: row.quantity,
     note: row.note,
-    isBought: Boolean(row.is_bought),
+    isBought: Boolean(Number(row.is_bought)),
     createdBy: row.created_by,
     addedByName: row.added_by_name,
     createdAt: row.created_at,
   };
 }
 
-export function listShoppingItems(
-  db: DatabaseSync,
+export async function listShoppingItems(
+  db: DbClient,
   userId: string
-): { items: ShoppingItem[]; pendingCount: number } {
-  const familyId = requireFamilyId(db, userId);
+): Promise<{ items: ShoppingItem[]; pendingCount: number }> {
+  const familyId = await requireFamilyId(db, userId);
 
-  const rows = db
-    .prepare(`
+  const rows = await db.queryAll<ShoppingJoinedRow>(
+    `
       ${SHOPPING_SELECT}
       WHERE s.family_id = ?
       ORDER BY s.is_bought ASC, s.created_at DESC
-    `)
-    .all(familyId) as unknown as ShoppingJoinedRow[];
+    `,
+    [familyId]
+  );
 
   const items = rows.map(mapShoppingRow);
   const pendingCount = items.filter((item) => !item.isBought).length;
   return { items, pendingCount };
 }
 
-export function createShoppingItem(
-  db: DatabaseSync,
+export async function createShoppingItem(
+  db: DbClient,
   userId: string,
   params: {
     name?: string;
@@ -75,42 +76,40 @@ export function createShoppingItem(
     medicineId?: string;
     targetKitId?: string;
   }
-): ShoppingItem {
-  const familyId = requireFamilyId(db, userId);
+): Promise<ShoppingItem> {
+  const familyId = await requireFamilyId(db, userId);
 
   let resolvedName = params.name?.trim() || '';
   let resolvedCategory: MedicineCategory = params.category ?? 'other';
   let resolvedQuantity = params.quantity?.trim() || null;
-  let resolvedNote = params.note?.trim() || null;
+  const resolvedNote = params.note?.trim() || null;
   let resolvedKitId = params.targetKitId || null;
 
   if (params.medicineId) {
-    const med = db
-      .prepare(`
+    const med = await db.queryOne<{
+      id: string;
+      kit_id: string;
+      name: string;
+      category: MedicineCategory;
+      quantity: string | null;
+    }>(
+      `
         SELECT m.id, m.kit_id, m.name, m.category, m.quantity
         FROM medicines m
         JOIN kits k ON k.id = m.kit_id
         WHERE m.id = ? AND k.family_id = ?
-      `)
-      .get(params.medicineId, familyId) as
-      | {
-          id: string;
-          kit_id: string;
-          name: string;
-          category: MedicineCategory;
-          quantity: string | null;
-        }
-      | undefined;
+      `,
+      [params.medicineId, familyId]
+    );
 
     if (!med) {
       throw new AppError(404, 'Препарат не найден');
     }
 
-    const existingPending = db
-      .prepare(
-        'SELECT id FROM shopping_items WHERE family_id = ? AND medicine_id = ? AND is_bought = 0'
-      )
-      .get(familyId, med.id);
+    const existingPending = await db.queryOne(
+      'SELECT id FROM shopping_items WHERE family_id = ? AND medicine_id = ? AND is_bought = 0',
+      [familyId, med.id]
+    );
 
     if (existingPending) {
       throw new AppError(409, 'Этот препарат уже есть в списке покупок');
@@ -127,33 +126,37 @@ export function createShoppingItem(
   }
 
   if (resolvedKitId) {
-    requireFamilyKit(db, userId, resolvedKitId);
+    await requireFamilyKit(db, userId, resolvedKitId);
   }
 
   const id = crypto.randomUUID();
-  db.prepare(`
-    INSERT INTO shopping_items (id, family_id, medicine_id, target_kit_id, name, category, quantity, note, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    id,
-    familyId,
-    params.medicineId ?? null,
-    resolvedKitId,
-    resolvedName,
-    resolvedCategory,
-    resolvedQuantity,
-    resolvedNote,
-    userId
+  await db.execute(
+    `
+      INSERT INTO shopping_items (id, family_id, medicine_id, target_kit_id, name, category, quantity, note, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    [
+      id,
+      familyId,
+      params.medicineId ?? null,
+      resolvedKitId,
+      resolvedName,
+      resolvedCategory,
+      resolvedQuantity,
+      resolvedNote,
+      userId,
+    ]
   );
 
-  const row = db
-    .prepare(`${SHOPPING_SELECT} WHERE s.id = ?`)
-    .get(id) as unknown as ShoppingJoinedRow;
+  const row = (await db.queryOne<ShoppingJoinedRow>(
+    `${SHOPPING_SELECT} WHERE s.id = ?`,
+    [id]
+  ))!;
   return mapShoppingRow(row);
 }
 
-export function completeShoppingItem(
-  db: DatabaseSync,
+export async function completeShoppingItem(
+  db: DbClient,
   userId: string,
   itemId: string,
   params: {
@@ -161,128 +164,127 @@ export function completeShoppingItem(
     expiresAt?: string;
     kitId?: string;
   }
-): { item: ShoppingItem; familyId: string; medicineUpdated: boolean } {
-  const familyId = requireFamilyId(db, userId);
+): Promise<{ item: ShoppingItem; familyId: string; medicineUpdated: boolean }> {
+  const familyId = await requireFamilyId(db, userId);
 
-  const existing = db
-    .prepare('SELECT * FROM shopping_items WHERE id = ? AND family_id = ?')
-    .get(itemId, familyId) as
-    | {
-        id: string;
-        family_id: string;
-        medicine_id: string | null;
-        target_kit_id: string | null;
-        name: string;
-        category: MedicineCategory;
-        quantity: string | null;
-        note: string | null;
-      }
-    | undefined;
+  const existing = await db.queryOne<{
+    id: string;
+    family_id: string;
+    medicine_id: string | null;
+    target_kit_id: string | null;
+    name: string;
+    category: MedicineCategory;
+    quantity: string | null;
+    note: string | null;
+  }>('SELECT * FROM shopping_items WHERE id = ? AND family_id = ?', [itemId, familyId]);
 
   if (!existing) {
     throw new AppError(404, 'Позиция списка покупок не найдена');
   }
 
   const nextBought = params.isBought !== undefined ? params.isBought : true;
+  const targetKitId = params.kitId || existing.target_kit_id;
+  if (nextBought && params.expiresAt && targetKitId) {
+    await requireFamilyKit(db, userId, targetKitId);
+  }
+
   let medicineUpdated = false;
 
-  db.exec('BEGIN');
-  try {
-    db.prepare('UPDATE shopping_items SET is_bought = ? WHERE id = ?').run(
+  await db.transaction(async (tx) => {
+    await tx.execute('UPDATE shopping_items SET is_bought = ? WHERE id = ?', [
       nextBought ? 1 : 0,
-      itemId
-    );
+      itemId,
+    ]);
 
     if (nextBought && params.expiresAt) {
-      const targetKitId = params.kitId || existing.target_kit_id;
-      if (targetKitId) {
-        requireFamilyKit(db, userId, targetKitId);
-      }
-
       if (existing.medicine_id) {
-        const medExists = db
-          .prepare(`
+        const medExists = await tx.queryOne(
+          `
             SELECT m.id
             FROM medicines m
             JOIN kits k ON k.id = m.kit_id
             WHERE m.id = ? AND k.family_id = ?
-          `)
-          .get(existing.medicine_id, familyId);
+          `,
+          [existing.medicine_id, familyId]
+        );
 
         if (medExists) {
-          db.prepare(`
-            UPDATE medicines
-            SET expires_at = ?, opened_at = NULL, kit_id = COALESCE(?, kit_id), updated_at = datetime('now')
-            WHERE id = ?
-          `).run(params.expiresAt, targetKitId || null, existing.medicine_id);
-
-          db.prepare('DELETE FROM notification_reads WHERE medicine_id = ?').run(
-            existing.medicine_id
+          await tx.execute(
+            `
+              UPDATE medicines
+              SET expires_at = ?, opened_at = NULL, kit_id = COALESCE(?, kit_id), updated_at = datetime('now')
+              WHERE id = ?
+            `,
+            [params.expiresAt, targetKitId || null, existing.medicine_id]
           );
+
+          await tx.execute('DELETE FROM notification_reads WHERE medicine_id = ?', [
+            existing.medicine_id,
+          ]);
           medicineUpdated = true;
         }
       }
 
       if (!medicineUpdated && targetKitId) {
         const newMedId = crypto.randomUUID();
-        db.prepare(`
-          INSERT INTO medicines (id, kit_id, name, category, expires_at, quantity, note, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          newMedId,
-          targetKitId,
-          existing.name,
-          existing.category || 'other',
-          params.expiresAt,
-          existing.quantity,
-          existing.note,
-          userId
+        await tx.execute(
+          `
+            INSERT INTO medicines (id, kit_id, name, category, expires_at, quantity, note, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          [
+            newMedId,
+            targetKitId,
+            existing.name,
+            existing.category || 'other',
+            params.expiresAt,
+            existing.quantity,
+            existing.note,
+            userId,
+          ]
         );
-        db.prepare('UPDATE shopping_items SET medicine_id = ? WHERE id = ?').run(
+        await tx.execute('UPDATE shopping_items SET medicine_id = ? WHERE id = ?', [
           newMedId,
-          itemId
-        );
+          itemId,
+        ]);
         medicineUpdated = true;
       }
     }
+  });
 
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-
-  const row = db
-    .prepare(`${SHOPPING_SELECT} WHERE s.id = ?`)
-    .get(itemId) as unknown as ShoppingJoinedRow;
+  const row = (await db.queryOne<ShoppingJoinedRow>(
+    `${SHOPPING_SELECT} WHERE s.id = ?`,
+    [itemId]
+  ))!;
   return { item: mapShoppingRow(row), familyId, medicineUpdated };
 }
 
-export function deleteShoppingItem(
-  db: DatabaseSync,
+export async function deleteShoppingItem(
+  db: DbClient,
   userId: string,
   itemId: string
-): { familyId: string } {
-  const familyId = requireFamilyId(db, userId);
-  const existing = db
-    .prepare('SELECT id FROM shopping_items WHERE id = ? AND family_id = ?')
-    .get(itemId, familyId);
+): Promise<{ familyId: string }> {
+  const familyId = await requireFamilyId(db, userId);
+  const existing = await db.queryOne(
+    'SELECT id FROM shopping_items WHERE id = ? AND family_id = ?',
+    [itemId, familyId]
+  );
 
   if (!existing) {
     throw new AppError(404, 'Позиция списка покупок не найдена');
   }
 
-  db.prepare('DELETE FROM shopping_items WHERE id = ?').run(itemId);
+  await db.execute('DELETE FROM shopping_items WHERE id = ?', [itemId]);
   return { familyId };
 }
 
-export function clearBoughtShoppingItems(
-  db: DatabaseSync,
+export async function clearBoughtShoppingItems(
+  db: DbClient,
   userId: string
-): { familyId: string } {
-  const familyId = requireFamilyId(db, userId);
-  db.prepare('DELETE FROM shopping_items WHERE family_id = ? AND is_bought = 1').run(
-    familyId
-  );
+): Promise<{ familyId: string }> {
+  const familyId = await requireFamilyId(db, userId);
+  await db.execute('DELETE FROM shopping_items WHERE family_id = ? AND is_bought = 1', [
+    familyId,
+  ]);
   return { familyId };
 }

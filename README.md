@@ -119,7 +119,7 @@ docker compose up --build
 ### Деплой на Render / Railway / VPS
 
 1. Выберите деплой из `Dockerfile` (порт `4000`).
-2. Подключите постоянный диск (Persistent Disk / Volume) в `/app/data`.
+2. Подключите постоянный диск (Persistent Disk / Volume) в `/app/data` **или** бесплатную облачную БД **Turso** (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`), чтобы данные сохранялись между перезапусками на бесплатном тарифе Render.
 3. Задайте переменные окружения:
    - `NODE_ENV=production`
    - `JWT_SECRET` — длинная случайная строка (минимум 16 символов)

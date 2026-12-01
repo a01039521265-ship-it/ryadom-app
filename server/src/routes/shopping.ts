@@ -1,6 +1,6 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { Router } from 'express';
 import { z } from 'zod';
+import type { DbClient } from '../db/database.js';
 import { createAuthMiddleware } from '../middleware/auth.js';
 import { familyEventBus } from '../services/eventBus.js';
 import { requireFamilyId } from '../services/kitService.js';
@@ -40,24 +40,24 @@ const completeShoppingSchema = z.object({
   kitId: z.string().min(1).optional(),
 });
 
-export function createShoppingRouter(db: DatabaseSync, jwtSecret: string): Router {
+export function createShoppingRouter(db: DbClient, jwtSecret: string): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(db, jwtSecret);
 
-  router.get('/shopping', requireAuth, (req, res, next) => {
+  router.get('/shopping', requireAuth, async (req, res, next) => {
     try {
-      const result = listShoppingItems(db, req.user!.id);
+      const result = await listShoppingItems(db, req.user!.id);
       res.json(result);
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/shopping', requireAuth, (req, res, next) => {
+  router.post('/shopping', requireAuth, async (req, res, next) => {
     try {
       const data = createShoppingSchema.parse(req.body);
-      const item = createShoppingItem(db, req.user!.id, data);
-      const familyId = requireFamilyId(db, req.user!.id);
+      const item = await createShoppingItem(db, req.user!.id, data);
+      const familyId = await requireFamilyId(db, req.user!.id);
       familyEventBus.emit(familyId, 'shopping_changed');
       res.status(201).json({ item });
     } catch (err) {
@@ -65,10 +65,10 @@ export function createShoppingRouter(db: DatabaseSync, jwtSecret: string): Route
     }
   });
 
-  router.post('/shopping/:itemId/complete', requireAuth, (req, res, next) => {
+  router.post('/shopping/:itemId/complete', requireAuth, async (req, res, next) => {
     try {
       const data = completeShoppingSchema.parse(req.body ?? {});
-      const result = completeShoppingItem(
+      const result = await completeShoppingItem(
         db,
         req.user!.id,
         String(req.params.itemId),
@@ -84,9 +84,9 @@ export function createShoppingRouter(db: DatabaseSync, jwtSecret: string): Route
     }
   });
 
-  router.delete('/shopping/bought', requireAuth, (req, res, next) => {
+  router.delete('/shopping/bought', requireAuth, async (req, res, next) => {
     try {
-      const { familyId } = clearBoughtShoppingItems(db, req.user!.id);
+      const { familyId } = await clearBoughtShoppingItems(db, req.user!.id);
       familyEventBus.emit(familyId, 'shopping_changed');
       res.json({ ok: true });
     } catch (err) {
@@ -94,9 +94,9 @@ export function createShoppingRouter(db: DatabaseSync, jwtSecret: string): Route
     }
   });
 
-  router.delete('/shopping/:itemId', requireAuth, (req, res, next) => {
+  router.delete('/shopping/:itemId', requireAuth, async (req, res, next) => {
     try {
-      const { familyId } = deleteShoppingItem(
+      const { familyId } = await deleteShoppingItem(
         db,
         req.user!.id,
         String(req.params.itemId)

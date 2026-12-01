@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient } from '../db/database.js';
 import type { Kit, KitWithStats } from '../types/domain.js';
 import { AppError } from '../utils/errors.js';
 import { calculateExpiryInfo } from '../utils/expiry.js';
@@ -25,11 +25,11 @@ function mapKitRow(row: KitRow): Kit {
   };
 }
 
-export function requireFamilyContext(
-  db: DatabaseSync,
+export async function requireFamilyContext(
+  db: DbClient,
   userId: string
-): { familyId: string; expiringSoonDays: number } {
-  const membership = getUserFamilyMembership(db, userId);
+): Promise<{ familyId: string; expiringSoonDays: number }> {
+  const membership = await getUserFamilyMembership(db, userId);
   if (!membership) {
     throw new AppError(403, 'Сначала завершите анкету и присоединитесь к семье');
   }
@@ -39,15 +39,20 @@ export function requireFamilyContext(
   };
 }
 
-export function requireFamilyId(db: DatabaseSync, userId: string): string {
-  return requireFamilyContext(db, userId).familyId;
+export async function requireFamilyId(db: DbClient, userId: string): Promise<string> {
+  return (await requireFamilyContext(db, userId)).familyId;
 }
 
-export function requireFamilyKit(db: DatabaseSync, userId: string, kitId: string): Kit {
-  const familyId = requireFamilyId(db, userId);
-  const row = db
-    .prepare('SELECT * FROM kits WHERE id = ? AND family_id = ?')
-    .get(kitId, familyId) as KitRow | undefined;
+export async function requireFamilyKit(
+  db: DbClient,
+  userId: string,
+  kitId: string
+): Promise<Kit> {
+  const familyId = await requireFamilyId(db, userId);
+  const row = await db.queryOne<KitRow>(
+    'SELECT * FROM kits WHERE id = ? AND family_id = ?',
+    [kitId, familyId]
+  );
 
   if (!row) {
     throw new AppError(404, 'Аптечка не найдена');
@@ -55,34 +60,35 @@ export function requireFamilyKit(db: DatabaseSync, userId: string, kitId: string
   return mapKitRow(row);
 }
 
-function buildKitStatsMap(
-  db: DatabaseSync,
+async function buildKitStatsMap(
+  db: DbClient,
   familyId: string,
   expiringSoonDays: number,
   kitId?: string
-): Map<string, { total: number; expiringSoon: number; expired: number }> {
+): Promise<Map<string, { total: number; expiringSoon: number; expired: number }>> {
   const medicines = kitId
-    ? (db
-        .prepare('SELECT kit_id, expires_at, opened_at, pao_days FROM medicines WHERE kit_id = ?')
-        .all(kitId) as unknown as Array<{
-          kit_id: string;
-          expires_at: string;
-          opened_at: string | null;
-          pao_days: number | null;
-        }>)
-    : (db
-        .prepare(`
+    ? await db.queryAll<{
+        kit_id: string;
+        expires_at: string;
+        opened_at: string | null;
+        pao_days: number | null;
+      }>('SELECT kit_id, expires_at, opened_at, pao_days FROM medicines WHERE kit_id = ?', [
+        kitId,
+      ])
+    : await db.queryAll<{
+        kit_id: string;
+        expires_at: string;
+        opened_at: string | null;
+        pao_days: number | null;
+      }>(
+        `
           SELECT m.kit_id, m.expires_at, m.opened_at, m.pao_days
           FROM medicines m
           JOIN kits k ON k.id = m.kit_id
           WHERE k.family_id = ?
-        `)
-        .all(familyId) as unknown as Array<{
-          kit_id: string;
-          expires_at: string;
-          opened_at: string | null;
-          pao_days: number | null;
-        }>);
+        `,
+        [familyId]
+      );
 
   const statsByKit = new Map<
     string,
@@ -98,7 +104,7 @@ function buildKitStatsMap(
     entry.total += 1;
     const { status } = calculateExpiryInfo(med.expires_at, expiringSoonDays, undefined, {
       openedAt: med.opened_at,
-      paoDays: med.pao_days,
+      paoDays: med.pao_days !== null ? Number(med.pao_days) : null,
     });
     if (status === 'expired') {
       entry.expired += 1;
@@ -110,14 +116,14 @@ function buildKitStatsMap(
   return statsByKit;
 }
 
-export function getFamilyKitWithStats(
-  db: DatabaseSync,
+export async function getFamilyKitWithStats(
+  db: DbClient,
   userId: string,
   kitId: string
-): KitWithStats {
-  const { familyId, expiringSoonDays } = requireFamilyContext(db, userId);
-  const kit = requireFamilyKit(db, userId, kitId);
-  const statsMap = buildKitStatsMap(db, familyId, expiringSoonDays, kitId);
+): Promise<KitWithStats> {
+  const { familyId, expiringSoonDays } = await requireFamilyContext(db, userId);
+  const kit = await requireFamilyKit(db, userId, kitId);
+  const statsMap = await buildKitStatsMap(db, familyId, expiringSoonDays, kitId);
   const stats = statsMap.get(kit.id) ?? { total: 0, expiringSoon: 0, expired: 0 };
   return {
     ...kit,
@@ -127,18 +133,19 @@ export function getFamilyKitWithStats(
   };
 }
 
-export function listFamilyKits(
-  db: DatabaseSync,
+export async function listFamilyKits(
+  db: DbClient,
   userId: string,
   _defaultExpiringSoonDays?: number
-): KitWithStats[] {
-  const { familyId, expiringSoonDays } = requireFamilyContext(db, userId);
+): Promise<KitWithStats[]> {
+  const { familyId, expiringSoonDays } = await requireFamilyContext(db, userId);
 
-  const kits = db
-    .prepare('SELECT * FROM kits WHERE family_id = ? ORDER BY created_at ASC')
-    .all(familyId) as unknown as KitRow[];
+  const kits = await db.queryAll<KitRow>(
+    'SELECT * FROM kits WHERE family_id = ? ORDER BY created_at ASC',
+    [familyId]
+  );
 
-  const statsByKit = buildKitStatsMap(db, familyId, expiringSoonDays);
+  const statsByKit = await buildKitStatsMap(db, familyId, expiringSoonDays);
 
   return kits.map((row) => {
     const stats = statsByKit.get(row.id) ?? { total: 0, expiringSoon: 0, expired: 0 };
@@ -151,49 +158,52 @@ export function listFamilyKits(
   });
 }
 
-export function createKit(
-  db: DatabaseSync,
+export async function createKit(
+  db: DbClient,
   userId: string,
   params: { name: string; description?: string }
-): Kit {
-  const familyId = requireFamilyId(db, userId);
+): Promise<Kit> {
+  const familyId = await requireFamilyId(db, userId);
   const id = crypto.randomUUID();
 
-  db.prepare(`
-    INSERT INTO kits (id, family_id, name, description, created_by)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(id, familyId, params.name.trim(), params.description?.trim() || null, userId);
+  await db.execute(
+    `
+      INSERT INTO kits (id, family_id, name, description, created_by)
+      VALUES (?, ?, ?, ?, ?)
+    `,
+    [id, familyId, params.name.trim(), params.description?.trim() || null, userId]
+  );
 
-  const created = db
-    .prepare('SELECT * FROM kits WHERE id = ?')
-    .get(id) as unknown as KitRow;
+  const created = (await db.queryOne<KitRow>('SELECT * FROM kits WHERE id = ?', [id]))!;
   return mapKitRow(created);
 }
 
-export function updateKit(
-  db: DatabaseSync,
+export async function updateKit(
+  db: DbClient,
   userId: string,
   kitId: string,
   params: { name?: string; description?: string | null }
-): Kit {
-  const existing = requireFamilyKit(db, userId, kitId);
+): Promise<Kit> {
+  const existing = await requireFamilyKit(db, userId, kitId);
   const nextName = params.name !== undefined ? params.name.trim() : existing.name;
   const nextDescription =
     params.description !== undefined ? params.description?.trim() || null : existing.description;
 
-  db.prepare('UPDATE kits SET name = ?, description = ? WHERE id = ?').run(
+  await db.execute('UPDATE kits SET name = ?, description = ? WHERE id = ?', [
     nextName,
     nextDescription,
-    kitId
-  );
+    kitId,
+  ]);
 
-  const updated = db
-    .prepare('SELECT * FROM kits WHERE id = ?')
-    .get(kitId) as unknown as KitRow;
+  const updated = (await db.queryOne<KitRow>('SELECT * FROM kits WHERE id = ?', [kitId]))!;
   return mapKitRow(updated);
 }
 
-export function deleteKit(db: DatabaseSync, userId: string, kitId: string): void {
-  requireFamilyKit(db, userId, kitId);
-  db.prepare('DELETE FROM kits WHERE id = ?').run(kitId);
+export async function deleteKit(
+  db: DbClient,
+  userId: string,
+  kitId: string
+): Promise<void> {
+  await requireFamilyKit(db, userId, kitId);
+  await db.execute('DELETE FROM kits WHERE id = ?', [kitId]);
 }
