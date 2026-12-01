@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
+import { BrandMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { clearPendingInviteCode, getPendingInviteCode } from '../utils/invite';
 
@@ -38,19 +39,24 @@ export function OnboardingPage() {
   };
 
   return (
-    <div className="app-shell app-shell--auth">
-      <div className="stack-lg">
-        <div className="row-between">
+    <div className="app-shell--auth">
+      <div className="auth-grid">
+        <div className="auth-hero">
+          <BrandMark size={48} />
+          <h1 className="page-title" style={{ fontSize: 28 }}>
+            Давайте познакомимся
+          </h1>
+          <p style={{ margin: 0, fontSize: 15, color: 'var(--text-muted)', maxWidth: 380 }}>
+            Укажите имя и дату рождения, чтобы близкие видели, кто пополняет и обновляет семейные аптечки.
+          </p>
           <div>
-            <h1 className="page-title">Давайте познакомимся</h1>
-            <p className="page-subtitle">Заполните анкету и выберите семейную группу</p>
+            <button type="button" className="btn btn-ghost" style={{ paddingLeft: 0 }} onClick={() => void logout()}>
+              Выйти из аккаунта
+            </button>
           </div>
-          <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
-            Выйти
-          </button>
         </div>
 
-        <form className="card stack-md" onSubmit={handleSubmit}>
+        <form className="card stack-md" style={{ padding: 24 }} onSubmit={handleSubmit}>
           {error && <div className="alert-error">{error}</div>}
 
           <label className="field">

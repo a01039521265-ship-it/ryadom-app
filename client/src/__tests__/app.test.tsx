@@ -139,7 +139,7 @@ describe('Frontend key flows and helpers', () => {
     );
 
     expect(await screen.findByText('Ибупрофен')).toBeInTheDocument();
-    expect(screen.getByText(/Аптечка: Домашняя аптечка/)).toBeInTheDocument();
+    expect(screen.getByText(/Домашняя аптечка/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Просрочены' }));
     fireEvent.click(screen.getByRole('button', { name: 'Аллергия' }));

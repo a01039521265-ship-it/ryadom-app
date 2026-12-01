@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import { AppleLogo, GoogleLogo } from '../components/Icons';
+import { AppleLogo, BrandMark, GoogleLogo } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import type { AuthProvider } from '../types/domain';
@@ -93,78 +93,87 @@ export function LoginPage() {
   };
 
   return (
-    <div className="app-shell app-shell--auth">
-      <div className="stack-lg">
-        <div className="stack-sm" style={{ textAlign: 'center', padding: '12px 8px' }}>
-          <div
-            style={{
-              width: 56,
-              height: 56,
-              margin: '0 auto 4px',
-              borderRadius: 16,
-              background: 'var(--accent-soft)',
-              color: 'var(--accent)',
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 26,
-              fontWeight: 700,
-            }}
-            aria-hidden="true"
-          >
-            +
+    <div className="app-shell--auth">
+      <div className="auth-grid">
+        <div className="auth-hero">
+          <div className="row" style={{ gap: 14 }}>
+            <BrandMark size={48} />
+            <div>
+              <h1 className="page-title" style={{ fontSize: 30 }}>
+                Рядом
+              </h1>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                Семейная аптечка
+              </div>
+            </div>
           </div>
-          <h1 className="page-title" style={{ fontSize: 28 }}>
-            Рядом
-          </h1>
-          <p className="page-subtitle" style={{ fontSize: 15 }}>
-            Семейная аптечка: лекарства под рукой и сроки годности под контролем
+
+          <p style={{ margin: 0, fontSize: 17, color: 'var(--text-main)', maxWidth: 400 }}>
+            Спокойный порядок в домашних лекарствах для всей семьи: от поиска нужной таблетки до контроля сроков после вскрытия.
           </p>
+
+          <div className="auth-highlights">
+            <div className="auth-highlight-item">
+              <span className="auth-highlight-dot" />
+              <span>Общий доступ по приглашению с любого устройства</span>
+            </div>
+            <div className="auth-highlight-item">
+              <span className="auth-highlight-dot" />
+              <span>Напоминания о сроках годности и дате вскрытия</span>
+            </div>
+            <div className="auth-highlight-item">
+              <span className="auth-highlight-dot" />
+              <span>Единый список того, что пора докупить в аптеке</span>
+            </div>
+          </div>
         </div>
 
-        {pendingInvite && (
-          <div className="alert-warm" style={{ fontSize: 14 }}>
-            Вы переходите по приглашению в семью (код <strong>{pendingInvite}</strong>). Войдите,
-            чтобы заполнить анкету и присоединиться.
-          </div>
-        )}
+        <div className="stack-md">
+          {pendingInvite && (
+            <div className="alert-warm" style={{ fontSize: 14 }}>
+              Вы переходите по приглашению в семью (код <strong>{pendingInvite}</strong>). Войдите,
+              чтобы заполнить анкету и присоединиться.
+            </div>
+          )}
 
-        <div className="card stack-md" style={{ padding: 20 }}>
-          <div className="stack-xs">
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Вход в приложение</h2>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
-              Войдите удобным способом, чтобы открыть общую аптечку семьи
+          <div className="card stack-md" style={{ padding: 24 }}>
+            <div className="stack-xs">
+              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>Вход в приложение</h2>
+              <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
+                Выберите способ авторизации, чтобы открыть семейную аптечку
+              </p>
+            </div>
+
+            {oauthErrorMessage && <div className="alert-error">{oauthErrorMessage}</div>}
+            {!modalProvider && error && <div className="alert-error">{error}</div>}
+
+            <div className="stack-sm">
+              <button
+                type="button"
+                className="btn btn-secondary btn-full"
+                onClick={() => handleProviderClick('apple')}
+                style={{ background: '#1D1B18', color: '#FFFFFF', borderColor: '#1D1B18' }}
+              >
+                <AppleLogo />
+                <span>Войти через Apple</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-full"
+                onClick={() => handleProviderClick('google')}
+              >
+                <GoogleLogo />
+                <span>Войти через Google</span>
+              </button>
+            </div>
+
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-subtle)', textAlign: 'center' }}>
+              {googleOAuthEnabled
+                ? 'Вход через Google работает по OAuth 2.0. Для Apple доступен демо-режим.'
+                : 'Локальный режим проверки: вход через Apple и Google эмулируется на сервере.'}
             </p>
           </div>
-
-          {oauthErrorMessage && <div className="alert-error">{oauthErrorMessage}</div>}
-          {!modalProvider && error && <div className="alert-error">{error}</div>}
-
-          <div className="stack-sm">
-            <button
-              type="button"
-              className="btn btn-secondary btn-full"
-              onClick={() => handleProviderClick('apple')}
-              style={{ background: '#2A2521', color: '#FFFFFF', borderColor: '#2A2521' }}
-            >
-              <AppleLogo />
-              <span>Войти через Apple</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-secondary btn-full"
-              onClick={() => handleProviderClick('google')}
-            >
-              <GoogleLogo />
-              <span>Войти через Google</span>
-            </button>
-          </div>
-
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-subtle)', textAlign: 'center' }}>
-            {googleOAuthEnabled
-              ? 'Google OAuth активен. Для Apple используется локальный демо-вход.'
-              : 'Локальный режим проверки: вход через Apple/Google эмулируется на сервере без облачных ключей.'}
-          </p>
         </div>
       </div>
 
@@ -202,7 +211,7 @@ export function LoginPage() {
 
             <form
               className="stack-sm"
-              style={{ paddingTop: 12, borderTop: '1px solid var(--border-soft)' }}
+              style={{ paddingTop: 12, borderTop: '1px solid var(--border-hairline)' }}
               onSubmit={(e) => {
                 e.preventDefault();
                 void handleDemoSubmit(email);

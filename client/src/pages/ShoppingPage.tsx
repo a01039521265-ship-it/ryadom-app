@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import { PlusIcon } from '../components/Icons';
+import { EmptyState } from '../components/EmptyState';
+import { PlusIcon, ShoppingBagIcon, TrashIcon } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -188,68 +189,77 @@ export function ShoppingPage() {
           Загружаем список покупок...
         </div>
       ) : items.length === 0 ? (
-        <div className="empty-state">
-          <h2 className="empty-state-title">Список покупок пуст</h2>
-          <p className="empty-state-text">
-            Сюда можно отправлять закончившиеся или просроченные лекарства из аптечек и уведомлений.
-          </p>
-          <button type="button" className="btn btn-primary" onClick={openAddModal}>
-            + Добавить в покупки
-          </button>
-        </div>
+        <EmptyState
+          icon={<ShoppingBagIcon width={26} height={26} />}
+          title="Список покупок пуст"
+          description="Сюда можно отправлять закончившиеся или просроченные лекарства из аптечек и уведомлений."
+          action={
+            <button type="button" className="btn btn-primary" onClick={openAddModal}>
+              <PlusIcon />
+              <span>Добавить в покупки</span>
+            </button>
+          }
+        />
       ) : (
         <div className="stack-md">
           {pendingItems.length > 0 && (
             <section className="stack-xs">
               <h2 className="section-title">Нужно купить ({pendingItems.length})</h2>
-              <div className="stack-sm">
+              <div className="cards-grid">
                 {pendingItems.map((item) => (
-                  <article key={item.id} className="card stack-xs">
-                    <div className="row-between" style={{ alignItems: 'flex-start' }}>
-                      <div style={{ minWidth: 0 }}>
-                        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-                          {item.name}
-                        </h3>
-                        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                          {CATEGORY_LABELS[item.category] || CATEGORY_LABELS.other}
-                          {item.quantity ? ` · ${item.quantity}` : ''}
-                          {item.targetKitName ? ` · в «${item.targetKitName}»` : ''}
+                  <article
+                    key={item.id}
+                    className="card stack-xs"
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <div className="stack-xs">
+                      <div className="row-between" style={{ alignItems: 'flex-start' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+                            {item.name}
+                          </h3>
+                          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {CATEGORY_LABELS[item.category] || CATEGORY_LABELS.other}
+                            {item.quantity ? ` · ${item.quantity}` : ''}
+                            {item.targetKitName ? ` · в «${item.targetKitName}»` : ''}
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ minHeight: 34, fontSize: 13, padding: '6px 12px' }}
+                          onClick={() => openCompleteModal(item)}
+                        >
+                          Куплено
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        style={{ minHeight: 36, fontSize: 13, padding: '6px 12px' }}
-                        onClick={() => openCompleteModal(item)}
-                      >
-                        Куплено
-                      </button>
-                    </div>
 
-                    {item.note && (
-                      <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
-                        {item.note}
-                      </p>
-                    )}
+                      {item.note && (
+                        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+                          {item.note}
+                        </p>
+                      )}
+                    </div>
 
                     <div
                       className="row-between"
                       style={{
-                        marginTop: 4,
-                        paddingTop: 6,
-                        borderTop: '1px solid var(--border-soft)',
+                        marginTop: 6,
+                        paddingTop: 8,
+                        borderTop: '1px solid var(--border-hairline)',
                       }}
                     >
                       <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-                        {item.addedByName ? `Добавил(а): ${item.addedByName}` : ''}
+                        {item.addedByName || ''}
                       </span>
                       <button
                         type="button"
-                        className="btn btn-ghost"
-                        style={{ fontSize: 12, color: 'var(--status-expired-text)' }}
+                        className="btn-icon btn-icon--danger"
+                        title="Удалить"
+                        aria-label="Удалить"
                         onClick={() => void handleDelete(item)}
                       >
-                        Удалить
+                        <TrashIcon />
                       </button>
                     </div>
                   </article>

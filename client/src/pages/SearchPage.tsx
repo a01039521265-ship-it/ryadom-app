@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
+import { EmptyState } from '../components/EmptyState';
 import { SearchIcon } from '../components/Icons';
 import { MedicineCard } from '../components/MedicineCard';
 import { useAuth } from '../context/AuthContext';
@@ -146,14 +147,13 @@ export function SearchPage() {
           Ищем по аптечкам...
         </div>
       ) : medicines.length === 0 ? (
-        <div className="empty-state">
-          <h2 className="empty-state-title">Ничего не найдено</h2>
-          <p className="empty-state-text">
-            Попробуйте изменить запрос или сбросить фильтры категории и срока годности.
-          </p>
-        </div>
+        <EmptyState
+          icon={<SearchIcon width={26} height={26} />}
+          title="Ничего не найдено"
+          description="Попробуйте изменить запрос или сбросить фильтры категории и срока годности."
+        />
       ) : (
-        <div className="stack-sm">
+        <div className="cards-grid">
           {medicines.map((med) => (
             <MedicineCard
               key={med.id}

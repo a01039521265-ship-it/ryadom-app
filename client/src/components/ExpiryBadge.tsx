@@ -15,5 +15,10 @@ export function ExpiryBadge({
         ? 'badge badge-soon'
         : 'badge badge-ok';
 
-  return <span className={cls}>{formatExpiryLabel(status, daysUntilExpiry)}</span>;
+  return (
+    <span className={cls}>
+      <span className="badge-dot" aria-hidden="true" />
+      <span>{formatExpiryLabel(status, daysUntilExpiry)}</span>
+    </span>
+  );
 }

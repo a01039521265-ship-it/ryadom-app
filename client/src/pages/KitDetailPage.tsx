@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { ChevronLeftIcon, PlusIcon } from '../components/Icons';
+import { EmptyState } from '../components/EmptyState';
+import { ChevronLeftIcon, KitIcon, PlusIcon } from '../components/Icons';
 import { MedicineCard } from '../components/MedicineCard';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
@@ -302,17 +303,19 @@ export function KitDetailPage() {
           </div>
 
           {medicines.length === 0 ? (
-            <div className="empty-state">
-              <h2 className="empty-state-title">В этой аптечке пока пусто</h2>
-              <p className="empty-state-text">
-                Добавьте первый препарат с указанием срока годности — семья сразу его увидит.
-              </p>
-              <button type="button" className="btn btn-primary" onClick={openAddMedicine}>
-                + Добавить препарат
-              </button>
-            </div>
+            <EmptyState
+              icon={<KitIcon width={28} height={28} />}
+              title="В этой аптечке пока пусто"
+              description="Добавьте первый препарат с указанием срока годности — семья сразу его увидит."
+              action={
+                <button type="button" className="btn btn-primary" onClick={openAddMedicine}>
+                  <PlusIcon />
+                  <span>Добавить препарат</span>
+                </button>
+              }
+            />
           ) : (
-            <div className="stack-sm">
+            <div className="cards-grid">
               {medicines.map((med) => (
                 <MedicineCard
                   key={med.id}

@@ -3,6 +3,7 @@ import { CATEGORY_LABELS } from '../data/medicineTemplates';
 import type { MedicineWithStatus } from '../types/domain';
 import { formatRuDate } from '../utils/format';
 import { ExpiryBadge } from './ExpiryBadge';
+import { EditIcon, ShoppingPlusIcon, TrashIcon } from './Icons';
 
 interface MedicineCardProps {
   medicine: MedicineWithStatus;
@@ -22,101 +23,118 @@ export function MedicineCard({
   onAddToShopping,
 }: MedicineCardProps) {
   return (
-    <article className="card stack-xs">
-      <div className="row-between" style={{ alignItems: 'flex-start' }}>
-        <div style={{ minWidth: 0 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{medicine.name}</h3>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-            {medicine.expiryReason === 'opened'
-              ? `После вскрытия до ${formatRuDate(medicine.effectiveExpiresAt)}`
-              : `Годен до ${formatRuDate(medicine.expiresAt)}`}
-            {medicine.quantity ? ` · ${medicine.quantity}` : ''}
+    <article className="card stack-xs" style={{ justifyContent: 'space-between' }}>
+      <div className="stack-xs">
+        <div className="row-between" style={{ alignItems: 'flex-start' }}>
+          <div style={{ minWidth: 0 }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, letterSpacing: '-0.01em' }}>
+              {medicine.name}
+            </h3>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
+              {medicine.expiryReason === 'opened'
+                ? `После вскрытия до ${formatRuDate(medicine.effectiveExpiresAt)}`
+                : `Годен до ${formatRuDate(medicine.expiresAt)}`}
+              {medicine.quantity ? ` · ${medicine.quantity}` : ''}
+            </div>
           </div>
+          <ExpiryBadge status={medicine.status} daysUntilExpiry={medicine.daysUntilExpiry} />
         </div>
-        <ExpiryBadge status={medicine.status} daysUntilExpiry={medicine.daysUntilExpiry} />
-      </div>
 
-      <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-        <span className="badge badge-neutral">
-          {CATEGORY_LABELS[medicine.category] || CATEGORY_LABELS.other}
-        </span>
-        {showKitName && (
-          <Link
-            to={`/kits/${medicine.kitId}`}
-            style={{ fontSize: 13, color: 'var(--accent)', fontWeight: 600 }}
-          >
-            Аптечка: {medicine.kitName} →
-          </Link>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <span className="badge badge-neutral">
+            {CATEGORY_LABELS[medicine.category] || CATEGORY_LABELS.other}
+          </span>
+          {showKitName && (
+            <Link
+              to={`/kits/${medicine.kitId}`}
+              style={{ fontSize: 13, color: 'var(--accent)', fontWeight: 600 }}
+            >
+              {medicine.kitName} →
+            </Link>
+          )}
+        </div>
+
+        {medicine.paoDays && (
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {medicine.openedAt
+              ? `Вскрыто ${formatRuDate(medicine.openedAt)} · ${medicine.paoDays} дн. (упаковка до ${formatRuDate(medicine.expiresAt)})`
+              : `После вскрытия: ${medicine.paoDays} дн.`}
+          </div>
+        )}
+
+        {medicine.note && (
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+            {medicine.note}
+          </p>
         )}
       </div>
-
-      {medicine.paoDays && (
-        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          {medicine.openedAt
-            ? `Вскрыто ${formatRuDate(medicine.openedAt)} · срок после вскрытия ${medicine.paoDays} дн. (упаковка до ${formatRuDate(medicine.expiresAt)})`
-            : `Срок после вскрытия: ${medicine.paoDays} дн.`}
-        </div>
-      )}
-
-      {medicine.note && (
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
-          {medicine.note}
-        </p>
-      )}
 
       {(onEdit || onDelete || onMarkOpened || onAddToShopping || medicine.addedByName) && (
         <div
           className="row-between"
           style={{
-            marginTop: 4,
-            paddingTop: 8,
-            borderTop: '1px solid var(--border-soft)',
-            flexWrap: 'wrap',
-            gap: 6,
+            marginTop: 6,
+            paddingTop: 10,
+            borderTop: '1px solid var(--border-hairline)',
+            gap: 8,
           }}
         >
-          <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-            {medicine.addedByName ? `Добавил(а): ${medicine.addedByName}` : ''}
-          </span>
-          <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-            {onMarkOpened && medicine.paoDays && !medicine.openedAt && (
+          <div className="row" style={{ gap: 8, minWidth: 0 }}>
+            {onMarkOpened && medicine.paoDays && !medicine.openedAt ? (
               <button
                 type="button"
-                className="btn btn-ghost"
-                style={{ fontSize: 13, color: 'var(--accent)' }}
+                className="btn-pill-soft"
                 onClick={() => onMarkOpened(medicine)}
               >
                 Вскрыли сегодня
               </button>
+            ) : (
+              <span
+                style={{
+                  fontSize: 12,
+                  color: 'var(--text-subtle)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {medicine.addedByName ? medicine.addedByName : ''}
+              </span>
             )}
+          </div>
+
+          <div className="row" style={{ gap: 2, flexShrink: 0 }}>
             {onAddToShopping && (
               <button
                 type="button"
-                className="btn btn-ghost"
-                style={{ fontSize: 13 }}
+                className="btn-icon"
+                title="В список покупок"
+                aria-label="В список покупок"
                 onClick={() => onAddToShopping(medicine)}
               >
-                В покупки
+                <ShoppingPlusIcon />
               </button>
             )}
             {onEdit && (
               <button
                 type="button"
-                className="btn btn-ghost"
-                style={{ fontSize: 13 }}
+                className="btn-icon"
+                title="Изменить"
+                aria-label="Изменить"
                 onClick={() => onEdit(medicine)}
               >
-                Изменить
+                <EditIcon />
               </button>
             )}
             {onDelete && (
               <button
                 type="button"
-                className="btn btn-ghost"
-                style={{ fontSize: 13, color: 'var(--status-expired-text)' }}
+                className="btn-icon btn-icon--danger"
+                title="Удалить"
+                aria-label="Удалить"
                 onClick={() => onDelete(medicine)}
               >
-                Удалить
+                <TrashIcon />
               </button>
             )}
           </div>

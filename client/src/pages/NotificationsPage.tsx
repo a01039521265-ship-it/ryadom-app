@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
+import { EmptyState } from '../components/EmptyState';
 import { ExpiryBadge } from '../components/ExpiryBadge';
+import { CheckCircleIcon, ShoppingPlusIcon } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { NotificationItem } from '../types/domain';
@@ -127,21 +129,21 @@ export function NotificationsPage() {
           Проверяем сроки годности...
         </div>
       ) : items.length === 0 ? (
-        <div className="empty-state">
-          <h2 className="empty-state-title">Всё в порядке</h2>
-          <p className="empty-state-text">
-            В ближайшие {thresholdDays} дн. ни у одного препарата из семейных аптечек не заканчивается срок годности.
-          </p>
-        </div>
+        <EmptyState
+          icon={<CheckCircleIcon />}
+          title="Всё в порядке"
+          description={`В ближайшие ${thresholdDays} дн. ни у одного препарата из семейных аптечек не заканчивается срок годности.`}
+        />
       ) : (
-        <div className="stack-sm">
+        <div className="cards-grid">
           {items.map((item) => (
             <article
               key={item.id}
               className="card stack-sm"
               style={{
-                borderColor: item.isRead ? 'var(--border-soft)' : 'var(--warm)',
+                borderColor: item.isRead ? 'var(--border-hairline)' : 'rgba(196, 104, 65, 0.35)',
                 background: item.isRead ? 'var(--bg-card)' : '#FFFCFA',
+                justifyContent: 'space-between',
               }}
             >
               <div className="row-between" style={{ alignItems: 'flex-start' }}>
@@ -159,7 +161,14 @@ export function NotificationsPage() {
                 <ExpiryBadge status={item.status} daysUntilExpiry={item.daysUntilExpiry} />
               </div>
 
-              <div className="row-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <div
+                className="row-between"
+                style={{
+                  paddingTop: 8,
+                  borderTop: '1px solid var(--border-hairline)',
+                  gap: 6,
+                }}
+              >
                 <Link
                   to={`/kits/${item.kitId}`}
                   style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}
@@ -169,23 +178,23 @@ export function NotificationsPage() {
                 <div className="row" style={{ gap: 4 }}>
                   <button
                     type="button"
-                    className="btn btn-ghost"
-                    style={{ fontSize: 13 }}
+                    className="btn-icon"
+                    title="В список покупок"
+                    aria-label="В список покупок"
                     onClick={() => void handleAddToShopping(item)}
                   >
-                    В покупки
+                    <ShoppingPlusIcon />
                   </button>
                   {!item.isRead ? (
                     <button
                       type="button"
-                      className="btn btn-ghost"
-                      style={{ fontSize: 13 }}
+                      className="btn-pill-soft"
                       onClick={() => void handleMarkRead([item.id])}
                     >
                       Прочитано
                     </button>
                   ) : (
-                    <span style={{ fontSize: 12, color: 'var(--text-subtle)', padding: '0 6px' }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-subtle)', padding: '0 4px' }}>
                       Прочитано
                     </span>
                   )}

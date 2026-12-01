@@ -270,7 +270,7 @@ export function FamilyPage() {
 
           <section className="stack-xs">
             <h2 className="section-title">Участники ({members.length})</h2>
-            <div className="stack-xs">
+            <div className="cards-grid">
               {members.map((member) => (
                 <div key={member.id} className="card row-between" style={{ padding: 14 }}>
                   <div style={{ minWidth: 0 }}>
@@ -448,7 +448,11 @@ export function FamilyPage() {
       {confirmLeave && (
         <ConfirmModal
           title="Выйти из семьи?"
-          description="Вы вернётесь на экран выбора семьи, где сможете создать новую или ввести другой код приглашения."
+          description={
+            members.length <= 1
+              ? 'Вы единственный участник: при выходе эта семья и все её аптечки будут удалены, а вы сможете создать новую или присоединиться по коду.'
+              : 'Вы вернётесь на экран выбора семьи, где сможете создать новую или ввести другой код приглашения.'
+          }
           confirmLabel="Выйти из семьи"
           danger
           busy={actionBusy}
