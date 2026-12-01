@@ -245,9 +245,17 @@ describe('Frontend key flows and helpers', () => {
       expect(api.markMedicineOpenedToday).toHaveBeenCalledWith('m2');
     });
 
-    // Открываем модалку нового препарата и проверяем подсказку шаблона
+    // Открываем модалку нового препарата и проверяем подсказки шаблонов
     fireEvent.click(screen.getByRole('button', { name: /Препарат/i }));
     const nameInput = screen.getByPlaceholderText(/Нурофен/i);
+    fireEvent.change(nameInput, { target: { value: 'Ну' } });
+    expect(
+      await screen.findByRole('button', { name: /Нурофен 200 мг/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Нурофен сироп детский/i })
+    ).toBeInTheDocument();
+
     fireEvent.change(nameInput, { target: { value: 'Ибупр' } });
     expect(
       await screen.findByRole('button', { name: /Ибупрофен 400 мг/i })

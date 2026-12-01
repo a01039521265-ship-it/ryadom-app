@@ -11,8 +11,8 @@ import { useToast } from '../context/ToastContext';
 import {
   CATEGORY_LABELS,
   CATEGORY_OPTIONS,
-  MEDICINE_TEMPLATES,
   PAO_OPTIONS,
+  searchMedicineTemplates,
   type MedicineTemplate,
 } from '../data/medicineTemplates';
 import type { KitWithStats, MedicineCategory, MedicineWithStatus } from '../types/domain';
@@ -82,13 +82,7 @@ export function KitDetailPage() {
 
   const templateSuggestions = useMemo(() => {
     if (editingMed) return [];
-    const needle = medName.trim().toLowerCase();
-    if (needle.length < 2) return [];
-    return MEDICINE_TEMPLATES.filter(
-      (t) =>
-        t.name.toLowerCase().includes(needle) &&
-        t.name.toLowerCase() !== needle
-    ).slice(0, 4);
+    return searchMedicineTemplates(medName, 6);
   }, [medName, editingMed]);
 
   const applyTemplate = (tpl: MedicineTemplate) => {
