@@ -129,7 +129,7 @@ export function LoginPage() {
                 type="button"
                 className="btn btn-secondary btn-full"
                 onClick={() => handleProviderClick('apple')}
-                style={{ background: '#1D1B18', color: '#FFFFFF', borderColor: '#1D1B18' }}
+                style={{ background: '#1A2824', color: '#FFFFFF', borderColor: '#1A2824' }}
               >
                 <AppleLogo />
                 <span>Войти через Apple</span>

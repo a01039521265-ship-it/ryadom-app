@@ -85,26 +85,28 @@ export function NotificationsPage() {
 
   return (
     <div className="stack-md">
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Сроки годности</h1>
-          <p className="page-subtitle">
-            {unreadCount > 0
-              ? `Непрочитанных предупреждений: ${unreadCount}`
-              : 'Все текущие уведомления просмотрены'}
-          </p>
+      <div className="mint-hero">
+        <div className="row-between">
+          <div>
+            <h1 className="page-title">Сроки годности</h1>
+            <p className="page-subtitle">
+              {unreadCount > 0
+                ? `Непрочитанных предупреждений: ${unreadCount}`
+                : 'Все текущие уведомления просмотрены'}
+            </p>
+          </div>
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ minHeight: 36, fontSize: 13, padding: '6px 12px' }}
+              onClick={() => void handleMarkRead()}
+            >
+              Прочитать все
+            </button>
+          )}
         </div>
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ minHeight: 38, fontSize: 13 }}
-            onClick={() => void handleMarkRead()}
-          >
-            Прочитать все
-          </button>
-        )}
-      </header>
+      </div>
 
       {permissionState !== 'unsupported' && permissionState !== 'granted' && (
         <div className="card row-between" style={{ gap: 12 }}>

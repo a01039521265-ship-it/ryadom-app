@@ -1,50 +1,56 @@
 :root {
-  /* Скандинавский минимализм «Рядом» */
-  --bg-page: #F7F5F0;
-  --bg-surface: #EFECE4;
+  /* Палитра из референса и логотипа «Рядом»: мята, глубокий хвойный и чистый белый */
+  --bg-outer: #E8F1EE;
+  --bg-page: #F7FAF9;
   --bg-card: #FFFFFF;
-  --bg-subtle: #F2EFE8;
-  --bg-hover: #EAE5DA;
+  --bg-subtle: #EFF5F3;
+  --bg-hover: #E3EEEA;
 
-  --border-hairline: rgba(29, 27, 24, 0.08);
-  --border-soft: #E5E0D5;
-  --border-strong: #CEC6B6;
+  --mint-header: #B9DCD3;
+  --mint-card: #CCE6DF;
+  --mint-soft: #E5F3EF;
+  --mint-border: rgba(35, 61, 54, 0.12);
 
-  --text-main: #1D1B18;
-  --text-muted: #6C665E;
-  --text-subtle: #968E84;
+  --border-hairline: rgba(26, 40, 36, 0.08);
+  --border-soft: #DCE7E3;
+  --border-strong: #BACCC6;
 
-  /* Благородный оливково-шалфейный и тёплая терракота */
-  --accent: #3B6353;
-  --accent-hover: #2F5143;
-  --accent-soft: #E9F0EC;
+  --text-main: #1A2824;
+  --text-muted: #5E706A;
+  --text-subtle: #899A94;
+
+  /* Основной глубокий хвойный акцент */
+  --accent: #233D36;
+  --accent-hover: #192D28;
+  --accent-soft: #E5F2EE;
   --accent-on: #FFFFFF;
 
-  --warm: #C46841;
-  --warm-soft: #F9EFEA;
+  --warm: #C76A45;
+  --warm-soft: #FCF0EB;
 
   /* Функциональные статусы сроков годности */
-  --status-ok-bg: #EAF1ED;
-  --status-ok-text: #2D5444;
-  --status-ok-dot: #3B6353;
+  --status-ok-bg: #E5F3EE;
+  --status-ok-text: #234D41;
+  --status-ok-dot: #2E6B59;
 
-  --status-soon-bg: #FCF1DE;
-  --status-soon-text: #945B0A;
-  --status-soon-dot: #C77D16;
+  --status-soon-bg: #FEF3DF;
+  --status-soon-text: #965D0E;
+  --status-soon-dot: #D18419;
 
-  --status-expired-bg: #FBE9E7;
-  --status-expired-text: #A5372E;
-  --status-expired-dot: #C4453B;
+  --status-expired-bg: #FDECEA;
+  --status-expired-text: #A83A32;
+  --status-expired-dot: #C9483E;
 
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 20px;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
   --radius-full: 999px;
 
-  --shadow-card: 0 1px 2px rgba(29, 27, 24, 0.04), 0 6px 18px rgba(29, 27, 24, 0.03);
-  --shadow-card-hover: 0 2px 6px rgba(29, 27, 24, 0.05), 0 10px 26px rgba(29, 27, 24, 0.05);
-  --shadow-modal: 0 18px 48px rgba(29, 27, 24, 0.16);
+  --shadow-frame: 0 22px 60px rgba(35, 61, 54, 0.11), 0 4px 14px rgba(35, 61, 54, 0.05);
+  --shadow-card: 0 1px 2px rgba(26, 40, 36, 0.03), 0 6px 18px rgba(35, 61, 54, 0.04);
+  --shadow-card-hover: 0 4px 12px rgba(35, 61, 54, 0.07), 0 10px 26px rgba(35, 61, 54, 0.06);
+  --shadow-modal: 0 18px 48px rgba(26, 40, 36, 0.18);
 
-  --sidebar-width: 248px;
-  --font-sans: 'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Wix Madefor Display', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }

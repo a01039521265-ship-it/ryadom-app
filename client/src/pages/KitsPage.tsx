@@ -7,7 +7,7 @@ import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { KitWithStats } from '../types/domain';
-import { pluralizeMedicines } from '../utils/format';
+import { getInitials, pluralizeMedicines } from '../utils/format';
 
 export function KitsPage() {
   const { user, family, pendingShoppingCount, syncVersion } = useAuth();
@@ -74,46 +74,53 @@ export function KitsPage() {
     }
   };
 
-  const firstName = user?.fullName?.split(' ')[1] || user?.fullName || 'Друг';
+  const initials = getInitials(user?.fullName, user?.email);
 
   return (
     <div className="stack-md">
       <header className="page-header">
         <div>
           <h1 className="page-title">Аптечки</h1>
-          <p className="page-subtitle">
-            {family?.name} · {firstName}
-          </p>
+          <p className="page-subtitle">{family?.name || 'Семейный учёт'}</p>
         </div>
-        {!loading && kits.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setIsCreateOpen(true)}
+        <div className="row" style={{ gap: 8 }}>
+          {!loading && kits.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ minHeight: 40, padding: '8px 14px' }}
+              onClick={() => setIsCreateOpen(true)}
+            >
+              <PlusIcon />
+              <span>Создать</span>
+            </button>
+          )}
+          <Link
+            to="/family"
+            className="avatar-circle"
+            title={user?.fullName || 'Профиль и семья'}
+            aria-label="Профиль и семья"
           >
-            <PlusIcon />
-            <span>Создать</span>
-          </button>
-        )}
+            {initials}
+          </Link>
+        </div>
       </header>
 
       <div className="summary-strip">
-        <Link to="/search" className="summary-tile">
+        <Link to="/search" className="summary-tile summary-tile--mint">
           <span className="summary-value">{totalMedicines}</span>
           <span className="summary-label">Препаратов</span>
         </Link>
-        <Link to="/notifications" className="summary-tile">
-          <span
-            className="summary-value"
-            style={{ color: totalAlerts > 0 ? 'var(--warm)' : 'var(--accent)' }}
-          >
-            {totalAlerts}
-          </span>
-          <span className="summary-label">Требуют внимания</span>
+        <Link
+          to="/notifications"
+          className={`summary-tile ${totalAlerts > 0 ? 'summary-tile--dark' : ''}`}
+        >
+          <span className="summary-value">{totalAlerts}</span>
+          <span className="summary-label">Сроки</span>
         </Link>
         <Link to="/shopping" className="summary-tile">
           <span className="summary-value">{pendingShoppingCount}</span>
-          <span className="summary-label">В списке покупок</span>
+          <span className="summary-label">Купить</span>
         </Link>
       </div>
 
@@ -144,10 +151,10 @@ export function KitsPage() {
       {totalAlerts > 0 && (
         <Link to="/notifications" className="alert-warm row-between">
           <div className="stack-xs" style={{ gap: 2 }}>
-            <span style={{ fontWeight: 600, fontSize: 15 }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>
               Проверьте сроки годности ({totalAlerts})
             </span>
-            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               Есть препараты с истекающим или истёкшим сроком
             </span>
           </div>
@@ -179,41 +186,60 @@ export function KitsPage() {
         />
       ) : (
         <div className="cards-grid">
-          {kits.map((kit) => (
-            <Link key={kit.id} to={`/kits/${kit.id}`} className="card card-interactive stack-xs">
-              <div className="row-between">
-                <div style={{ minWidth: 0 }}>
-                  <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600, letterSpacing: '-0.01em' }}>
-                    {kit.name}
-                  </h2>
-                  {kit.description && (
-                    <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-                      {kit.description}
-                    </p>
-                  )}
+          {kits.map((kit, idx) => {
+            const tileClass =
+              kit.expiredCount > 0
+                ? 'icon-tile icon-tile--warn'
+                : idx === 0
+                  ? 'icon-tile icon-tile--dark'
+                  : 'icon-tile';
+            return (
+              <Link key={kit.id} to={`/kits/${kit.id}`} className="card card-interactive row-between">
+                <div className="row" style={{ gap: 12, minWidth: 0 }}>
+                  <div className={tileClass} aria-hidden="true">
+                    <KitIcon />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, letterSpacing: '-0.01em' }}>
+                      {kit.name}
+                    </h2>
+                    {kit.description && (
+                      <p
+                        style={{
+                          margin: '2px 0 0',
+                          fontSize: 12,
+                          color: 'var(--text-muted)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {kit.description}
+                      </p>
+                    )}
+                    <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                      <span className="badge badge-neutral">
+                        {pluralizeMedicines(kit.totalMedicines)}
+                      </span>
+                      {kit.expiredCount > 0 && (
+                        <span className="badge badge-expired">
+                          <span className="badge-dot" />
+                          Просрочено: {kit.expiredCount}
+                        </span>
+                      )}
+                      {kit.expiringSoonCount > 0 && (
+                        <span className="badge badge-soon">
+                          <span className="badge-dot" />
+                          Скоро: {kit.expiringSoonCount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <ChevronRightIcon style={{ color: 'var(--text-subtle)', flexShrink: 0 }} />
-              </div>
-
-              <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                <span className="badge badge-neutral">
-                  {pluralizeMedicines(kit.totalMedicines)}
-                </span>
-                {kit.expiredCount > 0 && (
-                  <span className="badge badge-expired">
-                    <span className="badge-dot" />
-                    Просрочено: {kit.expiredCount}
-                  </span>
-                )}
-                {kit.expiringSoonCount > 0 && (
-                  <span className="badge badge-soon">
-                    <span className="badge-dot" />
-                    Скоро: {kit.expiringSoonCount}
-                  </span>
-                )}
-              </div>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       )}
 

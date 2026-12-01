@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { ChevronRightIcon } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { Family, FamilyMember, FamilyRole } from '../types/domain';
-import { formatRuDate } from '../utils/format';
+import { formatRuDate, getInitials } from '../utils/format';
 
 const THRESHOLD_OPTIONS = [7, 14, 30, 60];
 
@@ -16,6 +17,8 @@ export function FamilyPage() {
   const [family, setFamily] = useState<Family | null>(null);
   const [role, setRole] = useState<FamilyRole | null>(null);
   const [members, setMembers] = useState<FamilyMember[]>([]);
+  const [kitsCount, setKitsCount] = useState(0);
+  const [medicinesCount, setMedicinesCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -39,10 +42,15 @@ export function FamilyPage() {
 
   const loadFamily = useCallback(async () => {
     try {
-      const res = await api.getFamily();
-      setFamily(res.family);
-      setRole(res.role);
-      setMembers(res.members);
+      const [famRes, kitsRes] = await Promise.all([
+        api.getFamily(),
+        api.listKits(),
+      ]);
+      setFamily(famRes.family);
+      setRole(famRes.role);
+      setMembers(famRes.members);
+      setKitsCount(kitsRes.kits.length);
+      setMedicinesCount(kitsRes.kits.reduce((sum, k) => sum + k.totalMedicines, 0));
       setError('');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Не удалось загрузить данные семьи');
@@ -176,14 +184,82 @@ export function FamilyPage() {
     }
   };
 
+  const initials = getInitials(user?.fullName, user?.email);
+
   return (
     <div className="stack-md">
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Семья и профиль</h1>
-          <p className="page-subtitle">Совместный доступ к домашним аптечкам</p>
+      <div className="mint-hero">
+        <div className="row-between">
+          <div className="row" style={{ gap: 12, minWidth: 0 }}>
+            <div className="avatar-circle avatar-circle--lg">{initials}</div>
+            <div style={{ minWidth: 0 }}>
+              <h1 style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>
+                {user?.fullName || 'Профиль'}
+              </h1>
+              <p className="page-subtitle" style={{ marginTop: 2 }}>
+                {family?.name || user?.email}
+              </p>
+            </div>
+          </div>
+
+          {role === 'owner' && (
+            <button type="button" className="btn btn-ghost" onClick={openFamilySettings}>
+              Настроить
+            </button>
+          )}
         </div>
-      </header>
+
+        <div className="mint-stats-row">
+          <div>
+            <div className="mint-stat-value">{kitsCount}</div>
+            <div className="mint-stat-label">Аптечек</div>
+          </div>
+          <div>
+            <div className="mint-stat-value">{medicinesCount}</div>
+            <div className="mint-stat-label">Препаратов</div>
+          </div>
+          <div>
+            <div className="mint-stat-value">{members.length}</div>
+            <div className="mint-stat-label">Участников</div>
+          </div>
+        </div>
+
+        {family && (
+          <div className="mint-hero-card">
+            <div className="row-between">
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.72 }}>
+                  КОД ПРИГЛАШЕНИЯ
+                </div>
+                <div
+                  className="display-num"
+                  style={{ fontSize: 22, fontWeight: 700, letterSpacing: '0.06em' }}
+                >
+                  {family.inviteCode}
+                </div>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ minHeight: 36, padding: '6px 12px', fontSize: 13 }}
+                  onClick={handleCopyCode}
+                >
+                  Код
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ minHeight: 36, padding: '6px 12px', fontSize: 13 }}
+                  onClick={handleShareLink}
+                >
+                  Ссылка
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {error && <div className="alert-error">{error}</div>}
 
@@ -193,96 +269,36 @@ export function FamilyPage() {
         </div>
       ) : (
         <>
-          {family && (
-            <section className="card stack-md">
-              <div className="row-between" style={{ alignItems: 'flex-start' }}>
-                <div>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                    СЕМЬЯ
-                  </span>
-                  <h2 style={{ margin: '2px 0 0', fontSize: 20, fontWeight: 700 }}>
-                    {family.name}
-                  </h2>
-                  <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-                    Уведомления за {family.expiringSoonDays} дн. до окончания срока
-                  </p>
-                </div>
-
-                {role === 'owner' && (
-                  <button type="button" className="btn btn-ghost" onClick={openFamilySettings}>
-                    Настроить
-                  </button>
-                )}
-              </div>
-
-              <div
-                className="stack-sm"
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg-subtle)',
-                }}
-              >
-                <div className="row-between">
-                  <div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      Код приглашения для близких
-                    </div>
+          <section className="stack-xs">
+            <h2 className="section-title">Участники семьи ({members.length})</h2>
+            <div className="menu-list">
+              {members.map((member) => (
+                <div key={member.id} className="menu-row">
+                  <div className="row" style={{ gap: 12, minWidth: 0 }}>
                     <div
+                      className="avatar-circle"
                       style={{
-                        fontSize: 20,
-                        fontWeight: 700,
-                        letterSpacing: '0.06em',
-                        marginTop: 2,
+                        width: 36,
+                        height: 36,
+                        fontSize: 12,
+                        background:
+                          member.role === 'owner' ? 'var(--accent)' : 'var(--mint-card)',
+                        color: member.role === 'owner' ? '#FFFFFF' : 'var(--accent)',
                       }}
                     >
-                      {family.inviteCode}
+                      {getInitials(member.fullName, member.email)}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>
+                        {member.fullName}
+                        {member.userId === user?.id ? ' (вы)' : ''}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {member.email} · {member.authProvider === 'apple' ? 'Apple' : 'Google'}
+                      </div>
                     </div>
                   </div>
-                  <button type="button" className="btn btn-secondary" onClick={handleCopyCode}>
-                    Скопировать
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn btn-primary btn-full"
-                  onClick={handleShareLink}
-                >
-                  Поделиться ссылкой-приглашением
-                </button>
-              </div>
-
-              {role === 'owner' && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    style={{ fontSize: 13 }}
-                    onClick={() => setConfirmRegenerate(true)}
-                  >
-                    Сгенерировать новый код
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-
-          <section className="stack-xs">
-            <h2 className="section-title">Участники ({members.length})</h2>
-            <div className="cards-grid">
-              {members.map((member) => (
-                <div key={member.id} className="card row-between" style={{ padding: 14 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 15 }}>
-                      {member.fullName}
-                      {member.userId === user?.id ? ' (вы)' : ''}
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                      {member.email} · {member.authProvider === 'apple' ? 'Apple' : 'Google'}
-                    </div>
-                  </div>
-                  <div className="row" style={{ gap: 6 }}>
+                  <div className="row" style={{ gap: 6, flexShrink: 0 }}>
                     <span className="badge badge-neutral">
                       {member.role === 'owner' ? 'Создатель' : 'Участник'}
                     </span>
@@ -301,53 +317,87 @@ export function FamilyPage() {
               ))}
             </div>
           </section>
-        </>
-      )}
 
-      {user && (
-        <section className="stack-xs">
-          <div className="row-between">
-            <h2 className="section-title" style={{ marginBottom: 4 }}>
-              Моя анкета
-            </h2>
-            <button type="button" className="btn btn-ghost" onClick={openProfileModal}>
-              Редактировать
-            </button>
-          </div>
-          <div className="card stack-sm">
-            <div className="row-between">
-              <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>ФИО</span>
-              <span style={{ fontWeight: 500, fontSize: 14 }}>{user.fullName}</span>
-            </div>
-            <div className="row-between">
-              <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>Дата рождения</span>
-              <span style={{ fontWeight: 500, fontSize: 14 }}>
-                {user.birthDate ? formatRuDate(user.birthDate) : '—'}
-              </span>
-            </div>
-            <div className="row-between">
-              <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>Аккаунт</span>
-              <span style={{ fontWeight: 500, fontSize: 14 }}>{user.email}</span>
-            </div>
+          <section className="stack-xs">
+            <h2 className="section-title">Анкета и доступ</h2>
+            <div className="menu-list">
+              <button type="button" className="menu-row" onClick={openProfileModal}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>Редактировать анкету</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {user?.fullName} · {user?.birthDate ? formatRuDate(user.birthDate) : '—'}
+                  </div>
+                </div>
+                <ChevronRightIcon style={{ color: 'var(--text-subtle)' }} />
+              </button>
 
-            <div className="stack-xs" style={{ marginTop: 6 }}>
+              {family && (
+                <div className="menu-row" style={{ cursor: 'default' }}>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>Порог уведомлений</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Напоминаем за {family.expiringSoonDays} дн. до окончания срока
+                    </div>
+                  </div>
+                  {role === 'owner' && (
+                    <button
+                      type="button"
+                      className="btn-pill-soft"
+                      onClick={openFamilySettings}
+                    >
+                      Изменить
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {role === 'owner' && (
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => setConfirmRegenerate(true)}
+                >
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>Сгенерировать новый код</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Старый код приглашения перестанет работать
+                    </div>
+                  </div>
+                  <ChevronRightIcon style={{ color: 'var(--text-subtle)' }} />
+                </button>
+              )}
+
               <button
                 type="button"
-                className="btn btn-secondary btn-full"
+                className="menu-row"
                 onClick={() => setConfirmLeave(true)}
               >
-                Выйти из семьи / сменить семью
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>
+                    Выйти из семьи / сменить семью
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Переключиться на другую группу или создать новую
+                  </div>
+                </div>
+                <ChevronRightIcon style={{ color: 'var(--text-subtle)' }} />
               </button>
-              <button
-                type="button"
-                className="btn btn-danger-soft btn-full"
-                onClick={() => void logout()}
-              >
-                Выйти из аккаунта
+
+              <button type="button" className="menu-row" onClick={() => void logout()}>
+                <span
+                  style={{
+                    fontWeight: 600,
+                    fontSize: 14,
+                    color: 'var(--status-expired-text)',
+                  }}
+                >
+                  Выйти из аккаунта
+                </span>
+                <ChevronRightIcon style={{ color: 'var(--status-expired-text)' }} />
               </button>
             </div>
-          </div>
-        </section>
+          </section>
+        </>
       )}
 
       {profileOpen && (

@@ -169,18 +169,25 @@ export function ShoppingPage() {
 
   return (
     <div className="stack-md">
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Купить в аптеке</h1>
-          <p className="page-subtitle">Общий список покупок семьи</p>
+      <div className="mint-hero">
+        <div className="row-between">
+          <div>
+            <h1 className="page-title">Купить в аптеке</h1>
+            <p className="page-subtitle">Общий список покупок семьи</p>
+          </div>
+          {!loading && items.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ minHeight: 38, padding: '8px 14px' }}
+              onClick={openAddModal}
+            >
+              <PlusIcon />
+              <span>Добавить</span>
+            </button>
+          )}
         </div>
-        {!loading && items.length > 0 && (
-          <button type="button" className="btn btn-primary" onClick={openAddModal}>
-            <PlusIcon />
-            <span>Добавить</span>
-          </button>
-        )}
-      </header>
+      </div>
 
       {error && <div className="alert-error">{error}</div>}
 
@@ -212,8 +219,11 @@ export function ShoppingPage() {
                     className="card stack-xs"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="stack-xs">
-                      <div className="row-between" style={{ alignItems: 'flex-start' }}>
+                    <div className="row-between" style={{ alignItems: 'flex-start' }}>
+                      <div className="row" style={{ gap: 12, alignItems: 'flex-start', minWidth: 0 }}>
+                        <div className="icon-tile" aria-hidden="true">
+                          <ShoppingBagIcon width={18} height={18} />
+                        </div>
                         <div style={{ minWidth: 0 }}>
                           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
                             {item.name}
@@ -223,22 +233,21 @@ export function ShoppingPage() {
                             {item.quantity ? ` · ${item.quantity}` : ''}
                             {item.targetKitName ? ` · в «${item.targetKitName}»` : ''}
                           </div>
+                          {item.note && (
+                            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                              {item.note}
+                            </p>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          style={{ minHeight: 34, fontSize: 13, padding: '6px 12px' }}
-                          onClick={() => openCompleteModal(item)}
-                        >
-                          Куплено
-                        </button>
                       </div>
-
-                      {item.note && (
-                        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
-                          {item.note}
-                        </p>
-                      )}
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ minHeight: 34, fontSize: 13, padding: '6px 12px', flexShrink: 0 }}
+                        onClick={() => openCompleteModal(item)}
+                      >
+                        Куплено
+                      </button>
                     </div>
 
                     <div

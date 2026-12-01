@@ -74,12 +74,23 @@ export function SearchPage() {
 
   return (
     <div className="stack-md">
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Поиск лекарств</h1>
-          <p className="page-subtitle">По названию, симптому и категории</p>
+      <div className="mint-hero">
+        <h1 className="page-title">Поиск лекарств</h1>
+        <p className="page-subtitle">По названию, симптому и категории</p>
+
+        <div className="pill-tabs" role="tablist" aria-label="Фильтр по сроку годности">
+          {STATUS_FILTERS.map((filter) => (
+            <button
+              key={filter.label}
+              type="button"
+              className={`pill-tab ${statusFilter === filter.value ? 'active' : ''}`}
+              onClick={() => setStatusFilter(filter.value)}
+            >
+              {filter.label}
+            </button>
+          ))}
         </div>
-      </header>
+      </div>
 
       <div style={{ position: 'relative' }}>
         <input
@@ -88,12 +99,12 @@ export function SearchPage() {
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
           placeholder="Название, назначение или аптечка..."
-          style={{ paddingLeft: 40 }}
+          style={{ paddingLeft: 42 }}
         />
         <span
           style={{
             position: 'absolute',
-            left: 12,
+            left: 14,
             top: '50%',
             transform: 'translateY(-50%)',
             color: 'var(--text-subtle)',
@@ -105,39 +116,24 @@ export function SearchPage() {
         </span>
       </div>
 
-      <div className="stack-xs">
-        <div className="chips-row" role="tablist" aria-label="Фильтр по сроку годности">
-          {STATUS_FILTERS.map((filter) => (
-            <button
-              key={filter.label}
-              type="button"
-              className={`chip ${statusFilter === filter.value ? 'active' : ''}`}
-              onClick={() => setStatusFilter(filter.value)}
-            >
-              {filter.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="chips-row" role="tablist" aria-label="Фильтр по категории">
+      <div className="chips-row" role="tablist" aria-label="Фильтр по категории">
+        <button
+          type="button"
+          className={`chip ${categoryFilter === '' ? 'active' : ''}`}
+          onClick={() => setCategoryFilter('')}
+        >
+          Все категории
+        </button>
+        {CATEGORY_OPTIONS.map((cat) => (
           <button
+            key={cat.value}
             type="button"
-            className={`chip ${categoryFilter === '' ? 'active' : ''}`}
-            onClick={() => setCategoryFilter('')}
+            className={`chip ${categoryFilter === cat.value ? 'active' : ''}`}
+            onClick={() => setCategoryFilter(cat.value)}
           >
-            Все категории
+            {cat.label}
           </button>
-          {CATEGORY_OPTIONS.map((cat) => (
-            <button
-              key={cat.value}
-              type="button"
-              className={`chip ${categoryFilter === cat.value ? 'active' : ''}`}
-              onClick={() => setCategoryFilter(cat.value)}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
+        ))}
       </div>
 
       {error && <div className="alert-error">{error}</div>}
