@@ -132,10 +132,9 @@ h3,
 /* Пилюльные табы внутри мятной шапки (как Settlement / Goods / After-sales) */
 .pill-tabs {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   overflow-x: auto;
-  margin-top: 14px;
-  padding-bottom: 2px;
+  margin-top: 12px;
   scrollbar-width: none;
 }
 
@@ -144,8 +143,8 @@ h3,
 }
 
 .pill-tab {
-  min-height: 34px;
-  padding: 6px 14px;
+  min-height: 32px;
+  padding: 6px 11px;
   border-radius: var(--radius-full);
   border: none;
   background: transparent;
@@ -859,13 +858,38 @@ h3,
   color: #FFFFFF;
 }
 
+.pill-tabs,
 .mint-hero-chips {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(35, 61, 54, 0.1);
+  margin-left: -19px;
+  margin-right: -19px;
+  padding: 2px 28px 6px 19px;
+  scroll-padding-inline: 19px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 16px,
+    #000 calc(100% - 28px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 16px,
+    #000 calc(100% - 28px),
+    transparent 100%
+  );
+}
+
+.mint-hero-chips {
+  margin-top: 6px;
+  gap: 6px;
+  padding-bottom: 4px;
 }
 
 .mint-hero .chip {
+  min-height: 30px;
+  padding: 5px 11px;
+  font-size: 12.5px;
   background: rgba(255, 255, 255, 0.5);
   border-color: rgba(255, 255, 255, 0.65);
   color: rgba(26, 40, 36, 0.85);
