@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import { AppleLogo, BrandMark, EyeIcon, EyeOffIcon, GoogleLogo } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { getPendingInviteCode } from '../utils/invite';
+import { suggestEmailCorrection, validateLoginInput } from '../utils/validation';
 
 const OAUTH_ERRORS: Record<string, string> = {
   oauth_cancelled: 'Вы отменили вход через Google.',
@@ -20,6 +21,7 @@ export function LoginPage() {
   const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [mode, setMode] = useState<AuthMode>('login');
   const [login, setLogin] = useState('');
+  const [loginTouched, setLoginTouched] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +34,8 @@ export function LoginPage() {
     ? OAUTH_ERRORS[oauthErrorCode] || 'Не удалось выполнить вход. Попробуйте ещё раз.'
     : '';
   const pendingInvite = getPendingInviteCode();
+  const inlineLoginError = loginTouched ? validateLoginInput(login) : null;
+  const emailSuggestion = mode === 'register' ? suggestEmailCorrection(login) : null;
 
   useEffect(() => {
     api
@@ -44,6 +48,7 @@ export function LoginPage() {
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
+    setLoginTouched(false);
     setError('');
     setInfoNotice('');
   };
@@ -52,16 +57,13 @@ export function LoginPage() {
     e.preventDefault();
     setError('');
     setInfoNotice('');
+    setLoginTouched(true);
 
+    const loginValidationError = validateLoginInput(login);
+    if (loginValidationError) {
+      return;
+    }
     const trimmedLogin = login.trim();
-    if (trimmedLogin.length < 3) {
-      setError('Логин должен содержать минимум 3 символа.');
-      return;
-    }
-    if (/\s/.test(trimmedLogin)) {
-      setError('Логин не должен содержать пробелы.');
-      return;
-    }
 
     if (mode === 'register') {
       if (password.length < 6) {
@@ -170,19 +172,72 @@ export function LoginPage() {
               </div>
             )}
 
-            <form className="stack-sm" onSubmit={(e) => void handleSubmit(e)}>
-              <label className="field">
-                <span className="field-label">Логин или email</span>
-                <input
-                  type="text"
-                  className="input"
-                  value={login}
-                  onChange={(e) => setLogin(e.target.value)}
-                  placeholder="Например: maksim или name@mail.ru"
-                  autoComplete="username"
-                  required
-                />
-              </label>
+            <form className="stack-sm" noValidate onSubmit={(e) => void handleSubmit(e)}>
+              <div className="field">
+                <label className="field" htmlFor="auth-login-input">
+                  <span className="field-label">Логин или email</span>
+                  <input
+                    id="auth-login-input"
+                    type="text"
+                    className="input"
+                    value={login}
+                    onChange={(e) => setLogin(e.target.value)}
+                    onBlur={() => setLoginTouched(true)}
+                    placeholder="Например: maksim или name@mail.ru"
+                    autoComplete="username"
+                    aria-invalid={Boolean(inlineLoginError)}
+                    style={
+                      inlineLoginError
+                        ? { borderColor: 'var(--status-expired-text)' }
+                        : undefined
+                    }
+                    required
+                  />
+                </label>
+
+                {inlineLoginError && (
+                  <span
+                    role="alert"
+                    style={{ fontSize: 12, color: 'var(--status-expired-text)', fontWeight: 500 }}
+                  >
+                    {inlineLoginError}
+                  </span>
+                )}
+
+                {emailSuggestion && (
+                  <div
+                    className="row-between"
+                    style={{
+                      gap: 8,
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--mint-soft)',
+                      fontSize: 12,
+                    }}
+                  >
+                    <span style={{ color: 'var(--text-main)' }}>
+                      Возможно, вы имели в виду <strong>{emailSuggestion}</strong>?
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-pill-soft"
+                      style={{
+                        background: '#FFFFFF',
+                        color: 'var(--accent)',
+                        padding: '4px 10px',
+                        minHeight: 28,
+                      }}
+                      onClick={() => {
+                        setLogin(emailSuggestion);
+                        setLoginTouched(true);
+                        setError('');
+                      }}
+                    >
+                      Исправить
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <label className="field">
                 <span className="field-label">Пароль</span>

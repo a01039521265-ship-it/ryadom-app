@@ -447,6 +447,23 @@ test('password registration, login verification, duplicate rejection, and legacy
     });
     assert.equal(okLogin.status, 200);
     assert.equal(okLogin.data.user.email, 'maksim_01');
+
+    // Некорректные email-адреса (при наличии @) отклоняются с 400
+    for (const badEmail of ['user@', 'user@domain', 'user@mail.r', 'user..name@mail.ru', 'иван@mail.ru']) {
+      const badEmailRes = await client.request('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ login: badEmail, password: 'StrongPassword1' }),
+      });
+      assert.equal(badEmailRes.status, 400, `Expected 400 for ${badEmail}`);
+    }
+
+    // Корректный email проходит регистрацию
+    const emailReg = await client.request<{ user: { email: string } }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ login: 'Anna.Petrova+kit@sub.example.com', password: 'StrongPassword1' }),
+    });
+    assert.equal(emailReg.status, 201);
+    assert.equal(emailReg.data.user.email, 'anna.petrova+kit@sub.example.com');
   } finally {
     await srv.close();
   }

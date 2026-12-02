@@ -28,12 +28,52 @@ export interface AuthRouterConfig {
   googleCallbackUrl: string;
 }
 
+const EMAIL_LOCAL_RE = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
+const EMAIL_DOMAIN_RE =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
+
+function isStrictEmail(value: string): boolean {
+  const parts = value.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || !domain || local.length > 64 || domain.length > 253) return false;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (!EMAIL_LOCAL_RE.test(local)) return false;
+  return EMAIL_DOMAIN_RE.test(domain);
+}
+
 const loginFieldSchema = z
   .string()
   .trim()
-  .min(3, 'Логин должен содержать минимум 3 символа')
-  .max(80, 'Логин слишком длинный')
-  .refine((value) => !/\s/.test(value), 'Логин не должен содержать пробелы');
+  .superRefine((value, ctx) => {
+    if (/\s/.test(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Логин и email не должны содержать пробелы',
+      });
+      return;
+    }
+    if (value.includes('@') && !isStrictEmail(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Укажите корректный email (например, name@example.com)',
+      });
+      return;
+    }
+    if (value.length < 3) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Логин должен содержать минимум 3 символа',
+      });
+      return;
+    }
+    if (value.length > 80) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Логин слишком длинный',
+      });
+    }
+  });
 
 const localLoginSchema = z.object({
   login: loginFieldSchema,

@@ -74,9 +74,20 @@ describe('Frontend key flows and helpers', () => {
     expect(screen.getByRole('button', { name: /Войти через Apple/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Регистрация' }));
-    fireEvent.change(screen.getByPlaceholderText(/maksim/i), {
-      target: { value: 'family_user' },
-    });
+    const loginInput = screen.getByPlaceholderText(/maksim/i);
+    fireEvent.change(loginInput, { target: { value: 'ivan@mail.r' } });
+    fireEvent.blur(loginInput);
+
+    expect(await screen.findByText(/Укажите корректный email/i)).toBeInTheDocument();
+    expect(screen.getByText(/ivan@mail\.ru/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Исправить' }));
+    expect(loginInput).toHaveValue('ivan@mail.ru');
+
+    fireEvent.change(loginInput, { target: { value: 'ivan@gmial.com' } });
+    expect(await screen.findByText(/ivan@gmail\.com/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Исправить' }));
+    expect(loginInput).toHaveValue('ivan@gmail.com');
+
     fireEvent.change(screen.getByPlaceholderText(/Минимум 6 символов/i), {
       target: { value: 'password123' },
     });
@@ -87,9 +98,9 @@ describe('Frontend key flows and helpers', () => {
     vi.mocked(api.register).mockResolvedValue({
       user: {
         id: 'u-reg',
-        email: 'family_user',
+        email: 'ivan@gmail.com',
         authProvider: 'local',
-        providerSubject: 'family_user',
+        providerSubject: 'ivan@gmail.com',
         fullName: null,
         birthDate: null,
         onboardingCompleted: false,
@@ -102,7 +113,7 @@ describe('Frontend key flows and helpers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
     await waitFor(() => {
       expect(api.register).toHaveBeenCalledWith({
-        login: 'family_user',
+        login: 'ivan@gmail.com',
         password: 'password123',
       });
     });
