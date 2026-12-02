@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
 import { KitDetailPage } from '../pages/KitDetailPage';
+import { KitsPage } from '../pages/KitsPage';
 import { LoginPage } from '../pages/LoginPage';
 import { OnboardingPage } from '../pages/OnboardingPage';
 import { SearchPage } from '../pages/SearchPage';
@@ -328,5 +329,37 @@ describe('Frontend key flows and helpers', () => {
         kitId: 'k1',
       });
     });
+  });
+
+  it('KitsPage hides expiry alert banner when all warnings are marked read', async () => {
+    vi.mocked(api.listKits).mockResolvedValue({
+      kits: [
+        {
+          id: 'k1',
+          familyId: 'f1',
+          name: 'Домашняя аптечка',
+          description: null,
+          createdBy: 'u1',
+          createdAt: '2026-01-01T00:00:00Z',
+          totalMedicines: 5,
+          expiringSoonCount: 1,
+          expiredCount: 1,
+        },
+      ],
+    });
+    vi.mocked(api.listNotifications).mockResolvedValue({ items: [], unreadCount: 0 });
+
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <AuthProvider>
+            <KitsPage />
+          </AuthProvider>
+        </ToastProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Домашняя аптечка')).toBeInTheDocument();
+    expect(screen.queryByText(/Проверьте сроки годности/i)).not.toBeInTheDocument();
   });
 });

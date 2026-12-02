@@ -10,7 +10,8 @@ import type { KitWithStats } from '../types/domain';
 import { getInitials, pluralizeMedicines } from '../utils/format';
 
 export function KitsPage() {
-  const { user, family, pendingShoppingCount, syncVersion } = useAuth();
+  const { user, family, pendingShoppingCount, unreadNotifications, refreshCounts, syncVersion } =
+    useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -39,7 +40,8 @@ export function KitsPage() {
 
   useEffect(() => {
     void loadKits();
-  }, [loadKits, syncVersion]);
+    void refreshCounts();
+  }, [loadKits, refreshCounts, syncVersion]);
 
   const totalMedicines = kits.reduce((sum, k) => sum + k.totalMedicines, 0);
   const totalAlerts = kits.reduce(
@@ -148,14 +150,14 @@ export function KitsPage() {
         </span>
       </form>
 
-      {totalAlerts > 0 && (
+      {unreadNotifications > 0 && (
         <Link to="/notifications" className="alert-warm row-between">
           <div className="stack-xs" style={{ gap: 2 }}>
             <span style={{ fontWeight: 600, fontSize: 14 }}>
-              Проверьте сроки годности ({totalAlerts})
+              Проверьте сроки годности ({unreadNotifications})
             </span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Есть препараты с истекающим или истёкшим сроком
+              Есть непрочитанные предупреждения о сроках
             </span>
           </div>
           <ChevronRightIcon />
