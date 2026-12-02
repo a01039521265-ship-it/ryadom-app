@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   BellIcon,
@@ -11,10 +11,20 @@ import {
 
 export function Layout({ children }: { children: ReactNode }) {
   const { unreadNotifications, pendingShoppingCount } = useAuth();
+  const { pathname } = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+  }, [pathname]);
 
   return (
     <div className="app-layout">
-      <main className="app-main">{children}</main>
+      <main ref={mainRef} className="app-main">
+        {children}
+      </main>
 
       <nav className="bottom-nav" aria-label="Основная навигация">
         <div className="bottom-nav-inner">
