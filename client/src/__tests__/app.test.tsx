@@ -240,6 +240,7 @@ describe('Frontend key flows and helpers', () => {
     );
 
     const openedBtn = await screen.findByRole('button', { name: 'Вскрыли сегодня' });
+    expect(screen.getByText('Анна')).toBeInTheDocument();
     fireEvent.click(openedBtn);
     await waitFor(() => {
       expect(api.markMedicineOpenedToday).toHaveBeenCalledWith('m2');

@@ -79,8 +79,8 @@ export function MedicineCard({
             gap: 8,
           }}
         >
-          <div className="row" style={{ gap: 8, minWidth: 0 }}>
-            {onMarkOpened && medicine.paoDays && !medicine.openedAt ? (
+          <div className="row" style={{ gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+            {onMarkOpened && medicine.paoDays && !medicine.openedAt && (
               <button
                 type="button"
                 className="btn-pill-soft"
@@ -88,17 +88,19 @@ export function MedicineCard({
               >
                 Вскрыли сегодня
               </button>
-            ) : (
+            )}
+            {medicine.addedByName && (
               <span
                 style={{
                   fontSize: 12,
                   color: 'var(--text-subtle)',
+                  maxWidth: '100%',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
                 }}
               >
-                {medicine.addedByName ? medicine.addedByName : ''}
+                {medicine.addedByName}
               </span>
             )}
           </div>
